@@ -142,7 +142,8 @@ committed).
 With all four planned phases done and a real ISO building in CI, the
 remaining work is validation and polish rather than new infrastructure:
 
-- **Re-boot-test the ISO after this round's fixes.** The first real
+- **Re-boot-test the ISO after this round's fixes.** Full step-by-step
+  checklist: `docs/boot-test-checklist.md`. The first real
   QEMU boot test found and this round fixed: the parent-panel privilege
   bugs (wrong script path, missing `sudo`, dry-run always on - see
   `parental-tools/README.md`), the black-screen/DPMS issue, inconsistent

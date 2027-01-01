@@ -107,7 +107,7 @@ Already applied and confirmed present in the current committed config
 
     apt-get install -y --no-install-recommends plymouth plymouth-themes elogind initramfs-tools
 
-`plymouth-themes` was added in commit ed0efed (`fix: correct ISO
+`plymouth-themes` was added in commit 9ea031a (`fix: correct ISO
 codename, plymouth/cryptsetup packages, and dbus purge churn`) and has
 not regressed since - confirmed via `git log`/direct read of the current
 file, not assumed from the commit message alone. No further package

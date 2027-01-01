@@ -2,7 +2,7 @@
 
 Manual verification checklist for a real boot of the CI-built ISO.
 This is the re-test pass after the first QEMU boot test's round of
-fixes (commits through `eef8ef1`, 2026-08-25) - see `Readme.md`'s
+fixes (commits through `38e74bf`, 2026-08-25) - see `Readme.md`'s
 "What's next" and `Project_Vault/Development Roadmap.md` for the
 project-level status this hangs off.
 
@@ -20,7 +20,7 @@ the fixes have been verified by an actual boot yet. Items marked
 ## 0. Pre-flight
 
 - [ ] Get a fresh ISO from GitHub Actions: the `familyos-amd64-iso`
-      artifact from the latest build of `main` at `eef8ef1` or newer
+      artifact from the latest build of `main` at `38e74bf` or newer
       (artifact retention is 14 days; if it has expired, trigger the
       workflow manually via **Actions -> Build ISO -> Run workflow** on
       `main`).

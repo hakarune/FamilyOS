@@ -1,0 +1,25 @@
+#!/bin/bash
+# Sets up the familyos-data partition that keeps settings and media
+# across restarts. Never erases anything - see lib/storage.py for exactly
+# which space it will use.
+set -euo pipefail
+DIR="$(dirname "$(readlink -f "$0")")"
+# shellcheck source=lib/require-parent-auth.sh
+source "$DIR/lib/require-parent-auth.sh"
+# shellcheck source=lib/env-guard.sh
+source "$DIR/lib/env-guard.sh"
+
+require_parent_auth
+
+case "${1:-}" in
+    list)
+        python3 "$DIR/lib/storage.py" "$@"
+        ;;
+    setup)
+        run_or_dry_run python3 "$DIR/lib/storage.py" "$@"
+        ;;
+    *)
+        echo "Usage: $(basename "$0") {list|setup <device>}" >&2
+        exit 1
+        ;;
+esac

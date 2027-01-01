@@ -1,0 +1,30 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          familyos-volume-cap
+# Required-Start:    $local_fs
+# Required-Stop:
+# Should-Start:      alsa-utils
+# Default-Start:     2 3 4 5
+# Default-Stop:
+# Short-Description: Applies the parent's volume cap
+# Description:       Re-applies the saved volume cap (65% if none was
+#                     saved) at every boot, after alsa-utils has set its
+#                     own, usually louder, default levels. See
+#                     parental-tools/lib/volume.sh.
+### END INIT INFO
+set -e
+
+case "$1" in
+    start)
+        # shellcheck source=/dev/null
+        . /usr/local/lib/familyos/parental-tools/lib/volume.sh
+        # No sound card is not a boot failure.
+        apply_volume_cap "$(saved_volume_cap)" || true
+        ;;
+    stop|restart|reload|force-reload|status)
+        ;;
+    *)
+        echo "Usage: $0 {start}" >&2
+        exit 1
+        ;;
+esac

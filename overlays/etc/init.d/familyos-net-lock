@@ -1,13 +1,14 @@
 #!/bin/sh
 ### BEGIN INIT INFO
 # Provides:          familyos-net-lock
-# Required-Start:    $network networking
+# Required-Start:    mountkernfs $local_fs
 # Required-Stop:
-# Default-Start:     2 3 4 5
+# X-Start-Before:    networking
+# Default-Start:     S
 # Default-Stop:
 # Short-Description: Applies FamilyOS's fail-safe network baseline
-# Description:       Every boot starts with internet access OFF (WAN
-#                     blocked, LAN preserved) by design - a parent must
+# Description:       Every boot starts with internet access OFF (and
+#                     the home network) blocked by design - a parent must
 #                     explicitly re-enable it each session via the
 #                     Parent Dashboard or familyos-cli
 #                     (familyos-net-toggle on). Deliberate fail-safe
@@ -16,7 +17,9 @@
 #                     state to land in after ANY reboot is "no
 #                     internet," not "whatever the last session had."
 #                     See Project_Vault/Internet Toggle with DNS
-#                     Lockdown.md.
+#                     Lockdown.md. Runs before the network comes up;
+#                     if it fails, /etc/network/if-pre-up.d/
+#                     familyos-net-lock keeps the network down.
 ### END INIT INFO
 set -e
 
@@ -28,7 +31,9 @@ case "$1" in
         . "$TOOLS_LIB/env-guard.sh"
         # shellcheck source=/dev/null
         . "$TOOLS_LIB/net-rules.sh"
+        rm -f /run/familyos-net-locked
         apply_net_state off
+        touch /run/familyos-net-locked
         ;;
     stop|restart|reload|force-reload|status)
         ;;

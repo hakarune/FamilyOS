@@ -19,6 +19,12 @@ FamilyOS is designed to revive aging machines, strip out corporate telemetry and
 > a real one. This does not require a rebuild - see
 > `parental-tools/familyos-set-password`.
 >
+> **The change only survives a restart if the boot medium has a
+> `familyos-data` partition** (see
+> `iso-builder/live-build/persistence-media/README.md`). Without one,
+> the default password comes back at every boot, and the Parent Panel
+> says so when you change it.
+>
 > Anyone who has read this README knows the default. Leaving it in
 > place on a machine a child actually uses gives that child (or anyone
 > else) unsupervised parent-level control - site allowlist, app
@@ -186,7 +192,8 @@ remaining work is validation and polish rather than new infrastructure:
   `docs/Asset_Sourcing.md` track which icons are still Papirus fallbacks
   rather than sourced from the intended sugar-artwork set. Also: the
   Media Player app has nothing to play until a parent actually adds a
-  file to `/home/toddler/media` via `familyos-remount-rw` - not a bug,
+  file from a USB drive (Parent Settings -> Add or Remove Videos and
+  Music) - not a bug,
   but worth a bundled sample/placeholder if a working demo out of the
   box matters.
 - **Future ideas logged, not built:** see `docs/future-ideas.md`

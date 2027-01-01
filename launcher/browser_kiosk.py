@@ -42,9 +42,10 @@ os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--disable-features=DnsOverHttpsUpgra
 os.environ.pop("QTWEBENGINE_REMOTE_DEBUGGING", None)  # defensive: no devtools
 
 from PyQt5.QtCore import Qt, QUrl
-from PyQt5.QtGui import QIcon
+from PyQt5.QtGui import QIcon, QKeySequence
+from PyQt5.QtWebEngineCore import QWebEngineUrlRequestInterceptor
 from PyQt5.QtWebEngineWidgets import QWebEngineSettings, QWebEnginePage, QWebEngineView
-from PyQt5.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QPushButton, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QPushButton, QShortcut, QVBoxLayout, QWidget
 
 # this file lives at /opt/familyos/launcher/browser_kiosk.py in the
 # installed image (repo root's launcher/ in a dev checkout) - graphics/
@@ -65,7 +66,13 @@ WINDOW_ICON = INSTALL_ROOT / "graphics" / "branding" / "familyos-logo-128.png"
 # same pattern already used for /home/toddler/media.
 SITES_FILE = Path("/var/lib/familyos/allowed-sites.json")
 HOMEPAGE_FILE = Path("/var/lib/familyos/homepage.html")
+# Cookies and site sign-ins (Jellyfin, BRAVE+). Owned by toddler, unlike
+# the rest of /var/lib/familyos, and kept across restarts like it.
+BROWSER_DATA_DIR = Path("/var/lib/familyos/browser")
 HOME_URL = QUrl.fromLocalFile(str(HOMEPAGE_FILE))
+
+# Social media, blocked even if it is on the parent's list.
+BLOCKED_FILE = Path("/etc/familyos/blocked-sites.txt")
 
 # Fallback used only if SITES_FILE is missing/unreadable/malformed (it
 # shouldn't be - familyos.blend's blend_postinst always seeds it - but
@@ -141,6 +148,29 @@ ALLOWED_HOSTS = _load_allowed_hosts()
 TRUSTED_EMBED_HOSTS = frozenset({"www.youtube.com", "www.youtube-nocookie.com"})
 
 
+def _load_blocked_hosts() -> frozenset:
+    try:
+        lines = BLOCKED_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return frozenset()
+    return frozenset(line.strip() for line in lines if line.strip())
+
+
+class SocialMediaBlocker(QWebEngineUrlRequestInterceptor):
+    """Blocks every request to a listed site: pages, embeds, images and
+    scripts - AllowlistPage below only sees page and iframe loads.
+    """
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self._blocked = _load_blocked_hosts()
+
+    def interceptRequest(self, info) -> None:
+        parts = info.requestUrl().host().lower().rstrip(".").split(".")
+        if any(".".join(parts[i:]) in self._blocked for i in range(len(parts))):
+            info.block(True)
+
+
 class AllowlistPage(QWebEnginePage):
     def acceptNavigationRequest(self, url: QUrl, _nav_type, is_main_frame: bool) -> bool:
         if url.scheme() == "file":
@@ -189,15 +219,25 @@ class KioskWindow(QMainWindow):
         self._view = QWebEngineView()
         page = AllowlistPage(self._view)
         self._view.setPage(page)
+        if BROWSER_DATA_DIR.is_dir():
+            page.profile().setPersistentStoragePath(str(BROWSER_DATA_DIR))
+        page.profile().setUrlRequestInterceptor(SocialMediaBlocker(page))
         self._view.setContextMenuPolicy(Qt.NoContextMenu)
 
         settings = page.settings()
         settings.setAttribute(QWebEngineSettings.PdfViewerEnabled, False)
 
-        page.fullScreenRequested.connect(lambda request: request.reject())
+        settings.setAttribute(QWebEngineSettings.FullScreenSupportEnabled, True)
+        page.fullScreenRequested.connect(self._toggle_full_screen)
+        # Always a way back to the Home and Done buttons.
+        QShortcut(QKeySequence(Qt.Key_Escape), self).activated.connect(
+            lambda: page.triggerAction(QWebEnginePage.ExitFullScreen)
+        )
         page.featurePermissionRequested.connect(self._deny_feature_request)
 
-        top_row = QHBoxLayout()
+        self._top_bar = QWidget()
+        top_row = QHBoxLayout(self._top_bar)
+        top_row.setContentsMargins(0, 0, 0, 0)
         home_icon = QIcon(str(HOME_ICON)) if HOME_ICON.exists() else QIcon()
         home_button = QPushButton(home_icon, "Home")
         home_button.setObjectName("browserHomeButton")
@@ -214,10 +254,22 @@ class KioskWindow(QMainWindow):
         central = QWidget(self)
         self.setCentralWidget(central)
         layout = QVBoxLayout(central)
-        layout.addLayout(top_row)
-        layout.addWidget(self._view)
+        self._margins = layout.contentsMargins()
+        layout.addWidget(self._top_bar)
+        layout.addWidget(self._view, 1)  # takes all spare height
 
         self._view.setUrl(HOME_URL)
+
+    def _toggle_full_screen(self, request) -> None:
+        """Full-screen video: the page fills the screen, bar hidden."""
+        request.accept()
+        on = request.toggleOn()
+        self._top_bar.setVisible(not on)
+        layout = self.centralWidget().layout()
+        if on:
+            layout.setContentsMargins(0, 0, 0, 0)
+        else:
+            layout.setContentsMargins(self._margins)
 
     def _deny_feature_request(self, origin, feature) -> None:
         # feature permission requests (geolocation/notifications/camera

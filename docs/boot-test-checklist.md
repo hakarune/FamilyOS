@@ -47,7 +47,8 @@ the fixes have been verified by an actual boot yet. Items marked
 - [ ] ISO boots through the bootloader into the graphical toddler
       launcher without hanging.
 - [ ] Display does **not** start black waiting for mouse movement
-      (DPMS/screensaver disabled in `.xinitrc`).
+      (`.xinitrc` waits for Openbox before opening the launcher). Check
+      on a **cold** boot; restarting X never showed the problem.
 - [ ] Screen stays awake unattended for several minutes.
 - [ ] Plymouth: note whether the splash shows and record any console
       errors. **Known open issue, not a regression:** `startpar:
@@ -98,9 +99,9 @@ the fixes have been verified by an actual boot yet. Items marked
 `read`/EOF/`set -e` auth bug are all fixed, and a real parent password
 hash now exists on every build.
 
-- [ ] Before unlocking, all action buttons ("Internet: ON/OFF",
-      "Reboot", "Shutdown", "Remount RW", "Set Volume Cap", "Show
-      Browser on Main Screen: ON/OFF", sites list/Add/Remove, "Change
+- [ ] Before unlocking, all action buttons ("Internet: ON/OFF", "Home Network Only",
+      "Reboot", "Shutdown", "Add or Remove Videos and Music", "Set Up
+      Storage", "Set Volume Cap", "Show Browser on Main Screen: ON/OFF", sites list/Add/Remove, "Change
       Password") are **disabled**.
 - [ ] **Wrong password** (e.g. `wrongpass`) -> "Failed" /
       "Authentication failed.", buttons stay disabled.
@@ -119,14 +120,19 @@ hash now exists on every build.
       `[DRY RUN]`.
 - [ ] **Internet: ON** -> reports success; with network available,
       connectivity works (e.g. browser loads a site, or `ping` from
-      TTY2). **Internet: OFF** -> reports success; WAN is blocked
-      while LAN still works.
+      TTY2). **Internet: OFF** -> reports success; nothing is
+      reachable, home network included. **Home Network Only** -> a home
+      device (Jellyfin, Plex, a printer) is reachable, the internet is
+      not.
 - [ ] Reboot the VM and confirm internet is **OFF again by default**
       (fail-safe boot baseline via `familyos-net-lock`).
-- [ ] **Set Volume Cap** -> reports success without `[DRY RUN]`.
-- [ ] **Remount RW** with a real file path (e.g. a media file placed
-      somewhere readable in the guest) -> reports success and the file
-      appears in `/home/toddler/media`; Media Player then plays it.
+- [ ] **Set Volume Cap** -> reports success without `[DRY RUN]`, and the
+      box shows the saved cap next time the panel is unlocked.
+- [ ] **Add or Remove Videos and Music** with a USB drive plugged in ->
+      lists its videos and music; selected files are copied and Media
+      Player plays them. Removing one takes it out of the list.
+- [ ] In Media Player, hold `0` (volume up): it stops at 100%. Music
+      shows a player window, and `q` closes it.
 - [ ] **Reboot** and **Shutdown** buttons actually reboot/power off
       the VM (save these for the end if you still have checks left).
 
@@ -145,12 +151,11 @@ hash now exists on every build.
       password unlocks.
 - [ ] Cross-check on TTY2: log in as `parent` with the new password
       (and confirm the old one fails).
-- [ ] **Known current behavior to record:** with no persistence
-      partition, this password change lives in the tmpfs upper layer
-      and will revert to the build default after reboot
-      (`persistence.conf` only unions `/home/toddler/media` and
-      `/var/lib/familyos`). Confirm this happens; if persisting the
-      password across reboots matters, log it as an open item.
+- [ ] With **no** persistence partition, the success message also warns
+      that the password goes back to the default after a restart -
+      and after a reboot, it does.
+- [ ] With a persistence partition (Section 9), there is no warning, and
+      after a reboot the new password works and `FamilyOS` is rejected.
 
 ---
 
@@ -184,6 +189,10 @@ hash now exists on every build.
       new tile on the homepage and reachable. Remove it -> disappears.
 - [ ] Toggle **"Show Browser on Main Screen: OFF"**, close panel ->
       Web Browser card disappears from the main screen.
+- [ ] A page's full-screen video fills the screen; `Escape` brings back
+      the Home and Done buttons.
+- [ ] With storage set up, a site sign-in (e.g. Jellyfin) survives a
+      restart.
 - [ ] **DoH smoke test (not yet verified on a real image):** confirm
       the browser has `QTWEBENGINE_CHROMIUM_FLAGS` with
       `--disable-features=DnsOverHttpsUpgrade`, and that the DoH
@@ -195,16 +204,21 @@ hash now exists on every build.
 ## 7. Network & DNS lockdown
 
 - [ ] On fresh boot (Internet OFF), `/etc/resolv.conf` contains the
-      locked FamilyOS nameservers (`193.110.81.1`, `185.253.5.1`,
-      `208.67.222.123`, `208.67.220.123`) and is immutable
+      locked FamilyOS nameservers (`185.228.168.168`, `185.228.169.168`) and is immutable
       (`lsattr /etc/resolv.conf` shows the `i` attribute).
 - [ ] DHCP lease renewal does not overwrite `/etc/resolv.conf`.
-- [ ] With Internet OFF: outbound WAN connections are dropped, but
-      loopback/LAN addresses (10/8, 172.16/12, 192.168/16) still work.
+- [ ] With Internet OFF: every outbound connection is dropped, home
+      network included; only getting an address (DHCP) is allowed.
+      With Home Network Only, private addresses (10/8, 172.16/12,
+      192.168/16) work and DNS servers, the router's included, do not.
       Same for IPv6, if the VM has it: `ping -6 2606:4700::6810:84e5`
       fails with Internet OFF and works with Internet ON.
-- [ ] With Internet ON: normal web access works; DoH resolver IPs
-      remain blocked.
+- [ ] With Internet ON: normal web access works; DoH resolver IPs and
+      every DNS server except the two locked ones remain blocked.
+- [ ] Startup prompt: hold Shift, or press Caps Lock, as the computer
+      starts -> no `boot:` prompt appears.
+- [ ] Adding `facebook.com` to Allowed Websites is refused, and a
+      Facebook or X embed on an allowed page stays empty.
 - [ ] `/home/toddler/media` exists as `parent:toddler` mode `750`
       after boot (`familyos-media-perms`).
 
@@ -213,7 +227,9 @@ hash now exists on every build.
 ## 8. TTY2 recovery, parent console & logs
 
 - [ ] `Ctrl+Alt+F2` shows a standard login prompt; `parent` can log in
-      with the current password.
+      with the current password. `Ctrl+Alt+F3` to `F6` also ask for a
+      login - if any shows a `toddler` shell, `live-config.noautologin`
+      did not take effect.
 - [ ] Logging in as `parent` on TTY2 auto-runs `familyos-cli`
       (whiptail menu) via `~/.bash_profile`.
 - [ ] Run at least one `familyos-cli` action with the correct password
@@ -233,19 +249,23 @@ hash now exists on every build.
 
 ---
 
-## 9. Persistence partition (when you have a medium to test with)
+## 9. Storage (persistence partition)
 
-Not yet build-tested or re-derived for `live-sdk` - the mechanism is
-boot-medium-side and tool-agnostic (`iso-builder/live-build/persistence-media/README.md`).
+See `iso-builder/live-build/persistence-media/README.md`. Needs a USB
+stick larger than the ISO, or a second, completely blank drive.
 
-- [ ] Boot with a partition (or loopback file) labeled exactly
-      `familyos-data`, ext4/FAT, containing `persistence.conf`.
-- [ ] Add a media file, add/remove a site, and turn the browser
-      toggle ON; reboot.
-- [ ] Confirm all three survive: file still in `/home/toddler/media`,
-      site list unchanged, Web Browser card still visible.
+- [ ] **Set Up Storage** in the Parent Panel offers the free space on the
+      boot stick, and never a drive that has anything on it. Accept,
+      then restart.
+- [ ] Add a media file, add/remove a site, turn the browser toggle ON,
+      set the volume cap, and change the parent password; reboot.
+- [ ] Confirm all five survive: file still in `/home/toddler/media`,
+      site list unchanged, Web Browser card still visible, volume cap
+      unchanged, new password works and `FamilyOS` does not.
+- [ ] As `toddler`, `/var/lib/familyos/parent-password.hash` is not
+      readable.
 - [ ] Remove the partition and boot again -> image resets to the four
-      defaults, empty media folder, browser hidden.
+      defaults, empty media folder, browser hidden, default password.
 
 ---
 

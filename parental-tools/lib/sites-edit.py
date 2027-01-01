@@ -13,6 +13,7 @@ import json
 import sys
 from urllib.parse import urlparse
 
+BLOCKED_FILE = "/etc/familyos/blocked-sites.txt"
 USAGE = "usage: sites-edit.py {add <file> <name> <url> | remove <file> <host>}"
 
 
@@ -32,12 +33,23 @@ def save(path: str, data: dict) -> None:
         f.write("\n")
 
 
+def is_blocked(host: str) -> bool:
+    """True if host, or a domain it belongs to, is in BLOCKED_FILE."""
+    with open(BLOCKED_FILE, encoding="utf-8") as f:
+        blocked = {line.strip() for line in f} - {""}
+    parts = host.rstrip(".").split(".")
+    return any(".".join(parts[i:]) in blocked for i in range(len(parts)))
+
+
 def add(path: str, name: str, url: str) -> None:
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         print(f"Rejected: '{url}' is not a valid http:// or https:// URL", file=sys.stderr)
         sys.exit(1)
     host = parsed.hostname.lower()
+    if is_blocked(host):
+        print(f"{host} is social media, which FamilyOS always blocks.", file=sys.stderr)
+        sys.exit(1)
 
     data = load(path)
     data["sites"] = [s for s in data["sites"] if s.get("host") != host]

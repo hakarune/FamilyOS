@@ -12,7 +12,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import QEventLoop, QProcess, Qt
 from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import (
     QDialog,
@@ -21,13 +21,17 @@ from PyQt5.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QInputDialog,
     QMessageBox,
+    QProgressDialog,
     QPushButton,
     QScrollArea,
     QSpinBox,
     QVBoxLayout,
     QWidget,
 )
+
+from ui.media_dialog import MediaDialog
 
 # Three levels up from ui/parent_panel.py is /opt/familyos/ in the
 # installed image (repo root in a dev checkout) - see main_window.py's
@@ -130,22 +134,23 @@ class ParentPanel(QDialog):
         # only thing that enables them, and only once
         # familyos-verify-auth actually succeeds.
         self._add_action_button(layout, "Internet: ON", "network-wireless.svg", "familyos-net-toggle", "on")
+        self._add_action_button(
+            layout, "Home Network Only (no internet)", "network-wireless.svg",
+            "familyos-net-toggle", "local",
+        )
         self._add_action_button(layout, "Internet: OFF", "network-wireless.svg", "familyos-net-toggle", "off")
         self._add_action_button(layout, "Reboot", "reboot.svg", "familyos-power", "reboot")
         self._add_action_button(layout, "Shutdown", "shutdown.svg", "familyos-power", "poweroff")
 
-        remount_row = QHBoxLayout()
-        remount_row.addWidget(QLabel("File to add to media folder:"))
-        self._remount_path_field = QLineEdit()
-        remount_row.addWidget(self._remount_path_field)
-        remount_button = QPushButton(_icon("folder.svg"), "Remount RW (edit config)")
-        remount_button.setEnabled(False)
-        remount_button.clicked.connect(
-            lambda: self._run("familyos-remount-rw", self._remount_path_field.text())
-        )
-        self._action_buttons.append(remount_button)
-        remount_row.addWidget(remount_button)
-        layout.addLayout(remount_row)
+        for text, slot in (
+            ("Add or Remove Videos and Music", self._open_media),
+            ("Set Up Storage (keeps settings and media)", self._set_up_storage),
+        ):
+            button = QPushButton(_icon("folder.svg"), text)
+            button.setEnabled(False)
+            button.clicked.connect(slot)
+            self._action_buttons.append(button)
+            layout.addWidget(button)
 
         volume_row = QHBoxLayout()
         volume_row.addWidget(QLabel("Volume cap (%):"))
@@ -274,6 +279,10 @@ class ParentPanel(QDialog):
         close_button.clicked.connect(self.reject)
         outer_layout.addWidget(close_button)
 
+        # Last, once the field is inside the dialog: set any earlier, the
+        # focus is lost and a typed password goes nowhere.
+        self._password_field.setFocus()
+
     def _add_action_button(self, layout, label, icon_name, script, *args, icon_fn=_icon):
         button = QPushButton(icon_fn(icon_name), label)
         button.setEnabled(False)
@@ -303,9 +312,91 @@ class ParentPanel(QDialog):
             self._unlock_button.setEnabled(False)
             self._password_field.setEnabled(False)
             self._refresh_sites_list()
+            self._show_saved_volume()
         else:
             QMessageBox.warning(self, "Failed", result.stderr or "Authentication failed.")
         self._password_field.clear()
+
+    def run_waiting(self, message: str, script_name: str, *args: str):
+        """Runs a tool that may take minutes (copying, formatting) behind
+        a wait message. Returns (exit code, stdout, stderr).
+        """
+        process = QProcess(self)
+        process.start("sudo", [str(TOOLS_BIN_DIR / script_name), *args])
+        if not process.waitForStarted():
+            return 1, "", f"Could not run {script_name}."
+        process.write((self._authenticated_password + "\n").encode())
+        process.closeWriteChannel()
+
+        # No cancel button, and input is ignored meanwhile: stopping half
+        # way through a copy or format is never what a parent wants.
+        wait = QProgressDialog(message, "", 0, 0, self)
+        wait.setCancelButton(None)
+        wait.setWindowModality(Qt.ApplicationModal)
+        wait.show()
+        loop = QEventLoop()
+        process.finished.connect(loop.quit)
+        if process.state() != QProcess.NotRunning:
+            loop.exec_(QEventLoop.ExcludeUserInputEvents)
+        wait.close()
+        code = process.exitCode() if process.exitStatus() == QProcess.NormalExit else 1
+        return (
+            code,
+            bytes(process.readAllStandardOutput()).decode(errors="replace"),
+            bytes(process.readAllStandardError()).decode(errors="replace"),
+        )
+
+    def _show_saved_volume(self) -> None:
+        code, out, _ = self.run_waiting("Loading...", "familyos-volume", "get")
+        if code == 0 and out.strip().isdigit():
+            self._volume_spin.setValue(int(out))
+
+    def _open_media(self) -> None:
+        dialog = MediaDialog(self, self.run_waiting)
+        dialog.refresh()
+        dialog.exec_()
+
+    def _set_up_storage(self) -> None:
+        code, out, err = self.run_waiting("Checking drives...", "familyos-storage", "list")
+        try:
+            data = json.loads(out) if code == 0 else None
+        except ValueError:
+            data = None
+        if data is None:
+            QMessageBox.warning(self, "Failed", err.strip() or "Could not check the drives.")
+            return
+        if data["active"]:
+            QMessageBox.information(
+                self, "Storage", "Storage is already working. Settings and media are kept."
+            )
+            return
+        if data["created"]:
+            QMessageBox.information(self, "Storage", "Storage is set up. Restart now to start using it - changes made before restarting are not kept.")
+            return
+        if not data["offers"]:
+            QMessageBox.information(
+                self, "Storage",
+                "No free space was found. Use a FamilyOS USB stick that is larger than "
+                "2 GB, or plug in a completely blank drive.",
+            )
+            return
+        labels = [offer["text"] for offer in data["offers"]]
+        label, accepted = QInputDialog.getItem(
+            self, "Set Up Storage",
+            "Nothing is erased: only unused space is offered.\nKeep settings and media on:",
+            labels, 0, False,
+        )
+        if not accepted:
+            return
+        device = data["offers"][labels.index(label)]["device"]
+        code, out, err = self.run_waiting(
+            "Setting up storage. Please don't turn off or unplug...",
+            "familyos-storage", "setup", device,
+        )
+        if code == 0:
+            QMessageBox.information(self, "Done", out.strip())
+        else:
+            QMessageBox.warning(self, "Failed", err.strip() or "Could not set up storage.")
 
     def _run(self, script_name: str, *args: str) -> None:
         if self._authenticated_password is None:
@@ -381,7 +472,11 @@ class ParentPanel(QDialog):
         self._confirm_pw_field.clear()
 
         if result.returncode == 0:
-            QMessageBox.information(self, "Done", "Parent password changed.")
+            # The script's own output: it may carry a warning that the
+            # change won't survive a restart.
+            QMessageBox.information(
+                self, "Done", result.stdout.strip() or "Parent password changed."
+            )
         else:
             QMessageBox.warning(
                 self, "Failed",

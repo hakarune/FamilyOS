@@ -1,15 +1,33 @@
 #!/bin/bash
-# Sets the ALSA master volume cap - see
-# Project_Vault/Audio Architecture.md for the rationale (protecting
-# child hearing and hardware speakers) and the 65% default ceiling.
+# Sets and saves the volume cap - see lib/volume.sh for how it is
+# enforced, and Project_Vault/Audio Architecture.md for the rationale
+# (protecting child hearing and hardware speakers) and the 65% default.
 set -euo pipefail
 DIR="$(dirname "$(readlink -f "$0")")"
 # shellcheck source=lib/require-parent-auth.sh
 source "$DIR/lib/require-parent-auth.sh"
 # shellcheck source=lib/env-guard.sh
 source "$DIR/lib/env-guard.sh"
+# shellcheck source=lib/volume.sh
+source "$DIR/lib/volume.sh"
 
 require_parent_auth
 
-CAP="${1:-65}"
-run_or_dry_run amixer set Master "${CAP}%"
+if [ "${1:-}" = get ]; then
+    saved_volume_cap
+    exit 0
+fi
+
+CAP="${1:-$DEFAULT_VOLUME_CAP}"
+if ! valid_volume_cap "$CAP"; then
+    echo "Volume cap must be a whole number from 0 to 100." >&2
+    exit 1
+fi
+
+save_cap() { echo "$CAP" > "$VOLUME_CAP_FILE"; }
+run_or_dry_run save_cap
+if ! run_or_dry_run apply_volume_cap "$CAP"; then
+    echo "Saved, but no sound card was found to apply it to." >&2
+    exit 1
+fi
+echo "Volume cap set to $CAP%."

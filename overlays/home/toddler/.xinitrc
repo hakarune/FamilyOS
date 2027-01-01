@@ -10,15 +10,22 @@
 # Install path for launcher/ is finalized during Phase 2 packaging;
 # /opt/familyos/launcher is the assumed target for this scaffold.
 
-# X's default DPMS/screensaver blanking starts the display blank until
-# the first input event wakes it - a real QEMU boot test confirmed
-# this as the cause of "boots to a black screen, only renders after
-# mouse movement." Disabled outright: a toddler kiosk with no
-# unattended-idle privacy concern has no reason to ever blank the
-# screen.
+# A toddler kiosk should never blank the screen when idle.
 xset s off
 xset s noblank
 xset -dpms
 
-openbox &
+# Wait until Openbox is ready (it runs the --startup command then). If
+# the launcher opens its window first, Openbox takes the window over
+# mid-start and Qt never paints it: a black screen on every cold boot.
+# Gives up after 10 s rather than never starting the launcher.
+ready="$(mktemp -u)"
+openbox --startup "touch $ready" &
+tries=0
+while [ ! -e "$ready" ] && [ "$tries" -lt 100 ]; do
+    sleep 0.1
+    tries=$((tries + 1))
+done
+rm -f "$ready"
+
 exec python3 /opt/familyos/launcher/main.py

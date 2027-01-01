@@ -1,5 +1,6 @@
 #!/bin/bash
-# Cuts or restores external internet access while preserving the LAN.
+# off: no network at all. local: home devices only (Jellyfin, Plex,
+# printers), no internet. on: internet, through the family DNS filter.
 # See Project_Vault/Internet Toggle with DNS Lockdown.md.
 #
 # This only lasts for the current boot - familyos-net-lock
@@ -19,11 +20,11 @@ require_parent_auth
 
 action="${1:-}"
 case "$action" in
-    on|off)
+    on|local|off)
         apply_net_state "$action"
         ;;
     *)
-        echo "Usage: $(basename "$0") {on|off}" >&2
+        echo "Usage: $(basename "$0") {on|local|off}" >&2
         exit 1
         ;;
 esac

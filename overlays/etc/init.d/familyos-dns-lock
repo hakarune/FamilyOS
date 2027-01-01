@@ -39,13 +39,12 @@ case "$1" in
         chattr -i /etc/resolv.conf 2>/dev/null || true
         cat > /etc/resolv.conf <<'RESOLV'
 # FamilyOS locked DNS - see Project_Vault/Internet Toggle with DNS
-# Lockdown.md. Only the first 3 nameserver lines are honored by
-# glibc's stub resolver (MAXNS=3) - the 4th is kept for documentation
-# fidelity with the source doc's full list and is harmless if ignored.
-nameserver 193.110.81.1
-nameserver 185.253.5.1
-nameserver 208.67.222.123
-nameserver 208.67.220.123
+# Lockdown.md. CleanBrowsing Family Filter: blocks adult sites, Reddit,
+# and VPN/proxy sites, and forces safe search. Replaces that doc's
+# dns0.eu (shut down) and OpenDNS. parental-tools/lib/net-rules.sh
+# blocks every other DNS server, so keep the two lists the same.
+nameserver 185.228.168.168
+nameserver 185.228.169.168
 RESOLV
         chattr +i /etc/resolv.conf
         ;;

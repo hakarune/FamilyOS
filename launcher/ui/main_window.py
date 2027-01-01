@@ -216,23 +216,31 @@ class MainWindow(QMainWindow):
         # needed for format coverage, confirmed via mpv's own Depends.
         media_files = []
         if MEDIA_DIR.is_dir():
-            media_files = sorted(f for f in MEDIA_DIR.iterdir() if f.is_file())
+            media_files = sorted(f for f in MEDIA_DIR.iterdir() if f.is_file() and not f.name.startswith("."))
 
         if not media_files:
             # This button doing nothing was previously indistinguishable
             # from a real failure - now it always gives feedback, even
             # when the actual reason is "no content yet" (a parent
-            # hasn't added anything via Remount RW), which isn't a bug
+            # hasn't added anything yet), which isn't a bug
             # to paper over with fabricated placeholder content.
             QMessageBox.information(
                 self, "No media yet",
                 "Ask a parent to add a video or song first "
-                "(Parent Settings -> Remount RW).",
+                "(Parent Settings -> Add or Remove Videos and Music).",
             )
             return
 
         try:
-            subprocess.Popen(["mpv", "--fullscreen", *[str(f) for f in media_files]])
+            # --volume-max=100: mpv's own volume keys otherwise amplify up
+            # to 130%, past the parent's cap (parental-tools/lib/volume.sh).
+            # --force-window: music otherwise plays with nothing on
+            # screen and no way to stop it.
+            subprocess.Popen([
+                "mpv", "--fullscreen", "--force-window=yes",
+                "--volume=100", "--volume-max=100",
+                "--", *[str(f) for f in media_files],
+            ])
         except OSError as exc:
             QMessageBox.warning(self, "Couldn't open that", f"Could not run mpv: {exc}")
 

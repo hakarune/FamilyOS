@@ -1,0 +1,7 @@
+#!/bin/sh
+# No network without the firewall: ifup runs this before bringing up any
+# interface and gives up on the interface if it fails. Also covers
+# interfaces that appear before the familyos-net-lock init script runs.
+[ "$IFACE" = lo ] && exit 0
+[ -e /run/familyos-net-locked ] && exit 0
+exec /etc/init.d/familyos-net-lock start

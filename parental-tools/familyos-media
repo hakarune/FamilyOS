@@ -1,0 +1,24 @@
+#!/bin/bash
+# Adds videos/music from a USB drive to the toddler's media folder, and
+# removes them again. See lib/media.py.
+set -euo pipefail
+DIR="$(dirname "$(readlink -f "$0")")"
+# shellcheck source=lib/require-parent-auth.sh
+source "$DIR/lib/require-parent-auth.sh"
+# shellcheck source=lib/env-guard.sh
+source "$DIR/lib/env-guard.sh"
+
+require_parent_auth
+
+case "${1:-}" in
+    list)
+        python3 "$DIR/lib/media.py" "$@"
+        ;;
+    add|remove)
+        run_or_dry_run python3 "$DIR/lib/media.py" "$@"
+        ;;
+    *)
+        echo "Usage: $(basename "$0") {list|add <device> <file>...|remove <file>...}" >&2
+        exit 1
+        ;;
+esac

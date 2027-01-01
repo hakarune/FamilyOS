@@ -1,0 +1,109 @@
+# Social media, always blocked in the FamilyOS browser - even if a parent
+# adds one to Allowed Websites, or an allowed page embeds one. Each line
+# also covers that site's subdomains. Used by launcher/browser_kiosk.py
+# and parental-tools/lib/sites-edit.py.
+#
+# YouTube is not listed: KidzTube's videos play through it. Only its
+# embedded player works; youtube.com itself cannot be opened.
+
+# Facebook, Instagram, Threads, WhatsApp
+facebook.com
+facebook.net
+fb.com
+fb.me
+fb.watch
+fbcdn.net
+fbsbx.com
+messenger.com
+m.me
+instagram.com
+cdninstagram.com
+ig.me
+threads.net
+threads.com
+whatsapp.com
+whatsapp.net
+wa.me
+
+# TikTok
+tiktok.com
+tiktokv.com
+tiktokcdn.com
+tiktokcdn-us.com
+ttwstatic.com
+musical.ly
+lemon8-app.com
+
+# X / Twitter
+x.com
+twitter.com
+t.co
+twimg.com
+
+# Snapchat
+snapchat.com
+snap.com
+sc-cdn.net
+
+# Reddit, Discord, Twitch, Kick
+reddit.com
+redd.it
+redditmedia.com
+redditstatic.com
+discord.com
+discord.gg
+discordapp.com
+discordapp.net
+twitch.tv
+ttvnw.net
+jtvnw.net
+kick.com
+
+# Pinterest, Tumblr, LinkedIn
+pinterest.com
+pinterest.co.uk
+pinterest.ca
+pinimg.com
+pin.it
+tumblr.com
+linkedin.com
+licdn.com
+
+# Other networks, forums and messengers
+bsky.app
+bsky.social
+mastodon.social
+mastodon.online
+truthsocial.com
+gab.com
+gettr.com
+parler.com
+minds.com
+vk.com
+ok.ru
+weibo.com
+wechat.com
+telegram.org
+t.me
+kik.com
+line.me
+viber.com
+bereal.com
+bere.al
+clubhouse.com
+nextdoor.com
+quora.com
+ask.fm
+9gag.com
+imgur.com
+4chan.org
+4cdn.org
+lemmy.world
+yikyak.com
+
+# Talk-to-strangers chat
+omegle.com
+ome.tv
+chatroulette.com
+monkey.app
+yubo.live

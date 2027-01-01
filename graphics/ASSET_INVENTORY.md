@@ -50,7 +50,7 @@ actual files.
 | `reboot.svg` | Reboot button | Papirus `64x64/apps/system-reboot.svg` | GPL-3.0 | Sourced as designed |
 | `shutdown.svg` | Shutdown button | Papirus `64x64/apps/system-shutdown.svg` | GPL-3.0 | Sourced as designed |
 | `lock.svg` | Parent panel password field, Change Password button | Papirus `64x64/apps/system-lock-screen.svg` | GPL-3.0 | Sourced as designed |
-| `folder.svg` | Remount RW (media folder) | Papirus `64x64/places/folder-blue.svg` (via the `folder.svg` alias) | GPL-3.0 | Sourced as designed |
+| `folder.svg` | Add or Remove Videos and Music, Set Up Storage | Papirus `64x64/places/folder-blue.svg` (via the `folder.svg` alias) | GPL-3.0 | Sourced as designed |
 | `close.svg` | Browser kiosk "Done" button | Papirus `22x22/actions/window-close.svg` | GPL-3.0 | Sourced as designed |
 
 `settings.svg` (Launcher's parent-anchor button) was originally sourced

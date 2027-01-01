@@ -10,7 +10,7 @@ set -e
 
 TOOLS_DIR=/usr/local/lib/familyos/parental-tools
 
-for script in familyos-cli familyos-net-toggle familyos-remount-rw familyos-power familyos-volume familyos-verify-auth familyos-sites familyos-set-password familyos-browser-toggle; do
+for script in familyos-cli familyos-net-toggle familyos-remount-rw familyos-power familyos-volume familyos-verify-auth familyos-sites familyos-set-password familyos-browser-toggle familyos-media familyos-storage; do
     ln -sfn "$TOOLS_DIR/$script" "/usr/local/bin/$script"
 done
 
@@ -23,5 +23,7 @@ done
 # already landed at /etc/familyos/default-websites.json by this point
 # via auto/config's own overlays/etc copy - rather than inline here).
 mkdir -p /var/lib/familyos
+# The browser's own cookies and sign-ins - launcher/browser_kiosk.py.
+install -d -o toddler -g toddler -m 700 /var/lib/familyos/browser
 cp /etc/familyos/default-websites.json /var/lib/familyos/allowed-sites.json
 python3 "$TOOLS_DIR/lib/render-homepage.py"

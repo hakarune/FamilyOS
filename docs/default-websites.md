@@ -22,6 +22,20 @@ the mechanism, which is covered in `Project_Vault/Browser.md` and
    for school-age kids. Free, no login required for core content - see
    "Known exception" below.
 
+## Social media is always blocked
+
+`overlays/etc/familyos/blocked-sites.txt` lists social networks the
+browser never loads, even when a parent adds one or an allowed page
+embeds one. To allow one, remove it from that file and rebuild.
+
+## Home media servers
+
+A Jellyfin or Plex server can be added to Allowed Websites by its home
+address, such as `http://192.168.1.50:8096`, and opened with **Home
+Network Only**. Use the number rather than a name: names need DNS, which
+that setting blocks. Plex may want internet to sign in. Sign-ins are kept
+across restarts once storage is set up (`/var/lib/familyos/browser`).
+
 ## Selection criteria
 
 Every default was checked against the same bar before being added:

@@ -11,10 +11,18 @@ set -euo pipefail
 # Cancelling any prompt returns 0, not whiptail's own status: under
 # `set -e` a bare `return` would exit the whole menu (and, since
 # .bash_profile exec's this script, log the parent out).
+ask_password() {
+    whiptail --passwordbox "Parent password:" 10 50 --title "FamilyOS" 3>&1 1>&2 2>&3
+}
+
 run_privileged() {
-    local script="$1"; shift
     local password
-    password=$(whiptail --passwordbox "Parent password:" 10 50 --title "FamilyOS" 3>&1 1>&2 2>&3) || return 0
+    password=$(ask_password) || return 0
+    run_with_password "$password" "$@"
+}
+
+run_with_password() {
+    local password="$1" script="$2"; shift 2
 
     # Must go through sudo at the exact whitelisted path
     # (overlays/etc/sudoers.d/familyos-parent lists
@@ -30,7 +38,7 @@ run_privileged() {
     fi
 
     case "$rc" in
-        0) whiptail --msgbox "$output" 10 60 --title "Done" ;;
+        0) whiptail --msgbox "${output:-Done.}" 10 60 --title "Done" ;;
         2) whiptail --msgbox "Not available yet (Phase 3)." 10 60 --title "FamilyOS" ;;
         *) whiptail --msgbox "$output" 10 60 --title "Failed" ;;
     esac
@@ -38,36 +46,116 @@ run_privileged() {
 
 run_volume() {
     local cap
-    cap=$(whiptail --inputbox "Volume cap (%):" 10 50 "65" --title "FamilyOS" 3>&1 1>&2 2>&3) || return 0
+    cap=$(whiptail --inputbox "Loudest volume allowed (0-100%):" 10 50 "65" --title "FamilyOS" 3>&1 1>&2 2>&3) || return 0
     run_privileged familyos-volume "$cap"
 }
 
-run_remount_rw() {
-    local source_path
-    source_path=$(whiptail --inputbox "Path to file to add to media folder:" 10 60 --title "FamilyOS" 3>&1 1>&2 2>&3) || return 0
-    run_privileged familyos-remount-rw "$source_path"
+# Runs a `list` command and turns its JSON into NUL-separated fields, using
+# the python expression in $3 (`d` is the parsed JSON, yields strings).
+# Leaves them in FIELDS; shows the error and returns 1 on failure.
+load_list() {
+    local password="$1" script="$2" expression="$3" json
+    if ! json=$(printf '%s' "$password" | sudo "/usr/local/bin/$script" list 2>&1); then
+        whiptail --msgbox "$json" 10 60 --title "Failed"
+        return 1
+    fi
+    mapfile -d '' FIELDS < <(printf '%s' "$json" | python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+for field in $expression:
+    sys.stdout.write(field + '\0')")
+}
+
+run_add_media() {
+    local password picked i device
+    password=$(ask_password) || return 0
+    load_list "$password" familyos-media \
+        "(x for v in d['drives'] for f in v['files'] for x in (v['device'], f['path']))" || return 0
+    if [ "${#FIELDS[@]}" -eq 0 ]; then
+        whiptail --msgbox "No videos or music found. Plug in a USB drive that has some, then try again." 10 60 --title "FamilyOS"
+        return 0
+    fi
+    local items=()
+    for ((i = 0; i < ${#FIELDS[@]}; i += 2)); do
+        items+=("$i" "${FIELDS[i+1]}" OFF)
+    done
+    picked=$(whiptail --title "Add from USB" --notags --separate-output --checklist \
+        "Space selects, Enter adds:" 20 74 12 -- "${items[@]}" 3>&1 1>&2 2>&3) || return 0
+    [ -n "$picked" ] || return 0
+
+    # familyos-media takes one drive at a time.
+    local -A files=()
+    for i in $picked; do files["${FIELDS[i]}"]+="$i "; done
+    for device in "${!files[@]}"; do
+        local paths=()
+        for i in ${files["$device"]}; do paths+=("${FIELDS[i+1]}"); done
+        whiptail --infobox "Copying. Please don't unplug the USB drive..." 8 60 --title "FamilyOS"
+        run_with_password "$password" familyos-media add "$device" "${paths[@]}"
+    done
+}
+
+run_remove_media() {
+    local password picked i
+    password=$(ask_password) || return 0
+    load_list "$password" familyos-media "d['library']" || return 0
+    if [ "${#FIELDS[@]}" -eq 0 ]; then
+        whiptail --msgbox "The Media Player is empty." 10 60 --title "FamilyOS"
+        return 0
+    fi
+    local items=() names=()
+    for i in "${!FIELDS[@]}"; do items+=("$i" "${FIELDS[i]}" OFF); done
+    picked=$(whiptail --title "Remove from Media Player" --notags --separate-output --checklist \
+        "Space selects, Enter removes:" 20 74 12 -- "${items[@]}" 3>&1 1>&2 2>&3) || return 0
+    [ -n "$picked" ] || return 0
+    for i in $picked; do names+=("${FIELDS[i]}"); done
+    run_with_password "$password" familyos-media remove "${names[@]}"
+}
+
+run_storage() {
+    local password picked i
+    password=$(ask_password) || return 0
+    load_list "$password" familyos-storage \
+        "(['active'] if d['active'] else ['created'] if d['created'] else [x for o in d['offers'] for x in (o['device'], o['text'])])" || return 0
+    case "${FIELDS[0]:-}" in
+        active) whiptail --msgbox "Storage is already working. Settings and media are kept." 10 60 --title "FamilyOS"; return 0 ;;
+        created) whiptail --msgbox "Storage is set up. Restart now to start using it." 10 60 --title "FamilyOS"; return 0 ;;
+        '') whiptail --msgbox "No free space was found. Use a FamilyOS USB stick larger than 2 GB, or plug in a completely blank drive." 10 60 --title "FamilyOS"; return 0 ;;
+    esac
+    local items=()
+    for ((i = 0; i < ${#FIELDS[@]}; i += 2)); do items+=("$i" "${FIELDS[i+1]}"); done
+    picked=$(whiptail --title "Set Up Storage" --notags --menu \
+        "Nothing is erased: only unused space is offered. Keep settings and media on:" 16 74 6 \
+        -- "${items[@]}" 3>&1 1>&2 2>&3) || return 0
+    whiptail --infobox "Setting up storage. Please don't turn off or unplug..." 8 60 --title "FamilyOS"
+    run_with_password "$password" familyos-storage setup "${FIELDS[picked]}"
 }
 
 main_menu() {
     while true; do
-        choice=$(whiptail --title "FamilyOS Parent Controls" --menu "Choose an action:" 18 60 7 \
+        choice=$(whiptail --title "FamilyOS Parent Controls" --menu "Choose an action:" 20 60 10 \
             "1" "Internet: ON" \
-            "2" "Internet: OFF" \
-            "3" "Remount RW (edit config)" \
-            "4" "Adjust Volume Cap" \
-            "5" "Reboot" \
-            "6" "Shutdown" \
-            "7" "Exit" \
+            "2" "Home Network Only (no internet)" \
+            "3" "Internet: OFF" \
+            "4" "Add Videos and Music from USB" \
+            "5" "Remove Videos and Music" \
+            "6" "Set Up Storage" \
+            "7" "Set Volume Cap" \
+            "8" "Reboot" \
+            "9" "Shutdown" \
+            "10" "Exit" \
             3>&1 1>&2 2>&3) || break
 
         case "$choice" in
             1) run_privileged familyos-net-toggle on ;;
-            2) run_privileged familyos-net-toggle off ;;
-            3) run_remount_rw ;;
-            4) run_volume ;;
-            5) run_privileged familyos-power reboot ;;
-            6) run_privileged familyos-power poweroff ;;
-            7) break ;;
+            2) run_privileged familyos-net-toggle local ;;
+            3) run_privileged familyos-net-toggle off ;;
+            4) run_add_media ;;
+            5) run_remove_media ;;
+            6) run_storage ;;
+            7) run_volume ;;
+            8) run_privileged familyos-power reboot ;;
+            9) run_privileged familyos-power poweroff ;;
+            10) break ;;
         esac
     done
 }

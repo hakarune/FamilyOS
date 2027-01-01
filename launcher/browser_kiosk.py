@@ -219,17 +219,15 @@ class KioskWindow(QMainWindow):
 
         self._view.setUrl(HOME_URL)
 
-    @staticmethod
-    def _deny_feature_request(origin, feature) -> None:
-        page = QApplication.instance().activeWindow()
+    def _deny_feature_request(self, origin, feature) -> None:
         # feature permission requests (geolocation/notifications/camera
         # etc.) are always denied - none of these are relevant to a
         # kid-safe search page and each is its own chrome-level prompt
-        # surface if left unhandled.
-        if page is not None:
-            page.setFeaturePermission(
-                origin, feature, QWebEnginePage.PermissionDeniedByUser
-            )
+        # surface if left unhandled. Must be called on the page, not the
+        # window: an AttributeError in a PyQt5 slot aborts the process.
+        self._view.page().setFeaturePermission(
+            origin, feature, QWebEnginePage.PermissionDeniedByUser
+        )
 
 
 def main() -> int:

@@ -1,4 +1,5 @@
-# FamilyOS: lets the `toddler` user invoke a fixed set of parental-tools
+# FamilyOS: lets the `toddler` user (graphical Parent Panel) and the
+# `parent` user (familyos-cli on TTY2) invoke a fixed set of parental-tools
 # scripts as root, with no sudo-level password prompt - the scripts
 # themselves perform the actual parent-password check once elevated.
 # See parental-tools/README.md for the full auth/privilege contract.
@@ -7,4 +8,4 @@
 # convention already used in Internet Toggle with DNS Lockdown.md), not
 # this repo's parental-tools/ source layout.
 
-toddler ALL=(root) NOPASSWD: /usr/local/bin/familyos-net-toggle, /usr/local/bin/familyos-remount-rw, /usr/local/bin/familyos-power, /usr/local/bin/familyos-volume, /usr/local/bin/familyos-verify-auth, /usr/local/bin/familyos-sites, /usr/local/bin/familyos-set-password, /usr/local/bin/familyos-browser-toggle
+toddler, parent ALL=(root) NOPASSWD: /usr/local/bin/familyos-net-toggle, /usr/local/bin/familyos-remount-rw, /usr/local/bin/familyos-power, /usr/local/bin/familyos-volume, /usr/local/bin/familyos-verify-auth, /usr/local/bin/familyos-sites, /usr/local/bin/familyos-set-password, /usr/local/bin/familyos-browser-toggle

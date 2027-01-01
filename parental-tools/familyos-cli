@@ -8,15 +8,18 @@
 # perform the actual auth check - see README.md for the full contract.
 set -euo pipefail
 
+# Cancelling any prompt returns 0, not whiptail's own status: under
+# `set -e` a bare `return` would exit the whole menu (and, since
+# .bash_profile exec's this script, log the parent out).
 run_privileged() {
     local script="$1"; shift
     local password
-    password=$(whiptail --passwordbox "Parent password:" 10 50 --title "FamilyOS" 3>&1 1>&2 2>&3) || return
+    password=$(whiptail --passwordbox "Parent password:" 10 50 --title "FamilyOS" 3>&1 1>&2 2>&3) || return 0
 
     # Must go through sudo at the exact whitelisted path
     # (overlays/etc/sudoers.d/familyos-parent lists
-    # /usr/local/bin/familyos-*, not this directory) - toddler has no
-    # privilege to reboot/poweroff/change iptables rules otherwise.
+    # /usr/local/bin/familyos-*, not this directory) - neither toddler
+    # nor parent has any privilege to reboot/poweroff/change iptables rules otherwise.
     # Calling "$DIR/$script" directly (the previous behavior) silently
     # ran every privileged action as the unprivileged toddler user.
     local output rc
@@ -35,13 +38,13 @@ run_privileged() {
 
 run_volume() {
     local cap
-    cap=$(whiptail --inputbox "Volume cap (%):" 10 50 "65" --title "FamilyOS" 3>&1 1>&2 2>&3) || return
+    cap=$(whiptail --inputbox "Volume cap (%):" 10 50 "65" --title "FamilyOS" 3>&1 1>&2 2>&3) || return 0
     run_privileged familyos-volume "$cap"
 }
 
 run_remount_rw() {
     local source_path
-    source_path=$(whiptail --inputbox "Path to file to add to media folder:" 10 60 --title "FamilyOS" 3>&1 1>&2 2>&3) || return
+    source_path=$(whiptail --inputbox "Path to file to add to media folder:" 10 60 --title "FamilyOS" 3>&1 1>&2 2>&3) || return 0
     run_privileged familyos-remount-rw "$source_path"
 }
 

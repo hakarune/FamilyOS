@@ -97,7 +97,8 @@ the actual auth decision live here.
 - `iptables-restore`'s full-table-replace behavior (no `--noflush`) in
   `lib/net-rules.sh` is documented/well-understood, but the specific
   rule set has not been applied against real hardware/network
-  interfaces - verify on first real build.
+  interfaces - verify on first real build. The same applies to the
+  matching IPv6 ruleset loaded with `ip6tables-restore`.
 - The DoH mitigation in `browser_kiosk.py`
   (`QTWEBENGINE_CHROMIUM_FLAGS="--disable-features=DnsOverHttpsUpgrade"`)
   targets the correct Chromium base::Feature and is architecturally

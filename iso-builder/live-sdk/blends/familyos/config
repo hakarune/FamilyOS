@@ -95,6 +95,13 @@ base_packages=(${base_packages:#btrfs-tools})
 base_packages=(${base_packages:#git-core})
 base_packages+=(git)
 #
+# - openssh-server: real package, deliberately unwanted. libdevuansdk
+#   installs it on every image, and live-config's 1160-openssh-server
+#   component regenerates the host keys at boot, so sshd would really run -
+#   on a kiosk whose `parent` account has a publicly documented default
+#   password. FamilyOS has no remote-administration requirement.
+base_packages=(${base_packages:#openssh-server})
+#
 # - firmware-linux: live-sdk's own top-level `config` (sourced
 #   unconditionally by the `sdk` file for every build, not something this
 #   blend controls) lists this in extra_packages. It does not exist in

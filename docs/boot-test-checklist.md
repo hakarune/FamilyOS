@@ -201,6 +201,8 @@ hash now exists on every build.
 - [ ] DHCP lease renewal does not overwrite `/etc/resolv.conf`.
 - [ ] With Internet OFF: outbound WAN connections are dropped, but
       loopback/LAN addresses (10/8, 172.16/12, 192.168/16) still work.
+      Same for IPv6, if the VM has it: `ping -6 2606:4700::6810:84e5`
+      fails with Internet OFF and works with Internet ON.
 - [ ] With Internet ON: normal web access works; DoH resolver IPs
       remain blocked.
 - [ ] `/home/toddler/media` exists as `parent:toddler` mode `750`
@@ -215,10 +217,15 @@ hash now exists on every build.
 - [ ] Logging in as `parent` on TTY2 auto-runs `familyos-cli`
       (whiptail menu) via `~/.bash_profile`.
 - [ ] Run at least one `familyos-cli` action with the correct password
-      -> succeeds, no `[DRY RUN]`. Note: if `sudo` rejects `parent`
-      (the NOPASSWD rule in `sudoers.d/familyos-parent` is currently
-      scoped to `toddler` only), record it as a real finding - it is
-      not a test setup mistake.
+      -> succeeds, no `[DRY RUN]` (`sudoers.d/familyos-parent` covers
+      both `toddler` and `parent`).
+- [ ] Cancel a `familyos-cli` password prompt -> returns to the menu,
+      does not log out.
+- [ ] **Root lockdown:** logging in as `root` with password `toor` on
+      TTY2 is rejected, and `/etc/sudoers.d/live` does not exist (if
+      it does, `live-config.noroot` did not take effect and `toddler`
+      has full root).
+- [ ] No SSH server: nothing listens on port 22 (`ss -tln`).
 - [ ] Launcher/X session errors are captured in
       `/home/toddler/.familyos-xsession.log` on TTY2 if anything
       crashed or failed to launch.

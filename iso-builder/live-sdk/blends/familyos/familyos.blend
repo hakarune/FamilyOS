@@ -177,6 +177,15 @@ set -e
 chown -R toddler:toddler /home/toddler
 chown -R parent:parent /home/parent
 
+# libdevuansdk's bootstrap_stage3 sets root's password to the public
+# default "toor" (its rootcredentials="root:toor"). Replace that hash
+# outright - not `passwd -l`, which keeps it in /etc/shadow behind a "!".
+# Nothing in FamilyOS logs in as root: privileged actions go through
+# sudoers.d/familyos-parent. The matching boot-time half is `noroot` in
+# isolinux.cfg - without it, live-config's 0040-sudo component gives the
+# toddler account unrestricted passwordless sudo on every boot.
+usermod -p '*' root
+
 # Persistent media folder (see parental-tools/familyos-remount-rw) -
 # needs both accounts to already exist.
 mkdir -p /home/toddler/media

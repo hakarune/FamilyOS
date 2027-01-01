@@ -217,6 +217,27 @@ jobs:
           check "$CHROOT/usr/local/lib/familyos/parental-tools/familyos-cli"
           check "$CHROOT/etc/inittab"
           check "$CHROOT/etc/resolv.conf"
+
+          # Root lockdown - each of these is an upstream default this
+          # project has to actively undo, so a silent regression is easy.
+          if sudo grep -q '^root:\*:' "$CHROOT/etc/shadow"; then
+            echo "OK: root password is disabled"
+          else
+            echo "FAIL: root has a usable or unexpected password entry" >&2
+            fail=1
+          fi
+          if [ -e "$CHROOT/usr/sbin/sshd" ]; then
+            echo "FAIL: sshd is installed" >&2
+            fail=1
+          else
+            echo "OK: sshd is not installed"
+          fi
+          if grep -q 'live-config.noroot' live-sdk-src/tmp/devuan-amd64-build/binary/isolinux/isolinux.cfg; then
+            echo "OK: live-config.noroot is on the kernel command line"
+          else
+            echo "FAIL: live-config.noroot missing - toddler would get full sudo" >&2
+            fail=1
+          fi
           exit $fail
 
       - name: Upload build log

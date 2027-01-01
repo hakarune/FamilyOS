@@ -29,9 +29,25 @@ _FAMILYOS_DOH_BLOCK_RULES="
 -A OUTPUT -d 8.8.4.4 -j DROP
 -A OUTPUT -d 9.9.9.9 -j DROP"
 
+# The same resolvers' IPv6 addresses.
+_FAMILYOS_DOH_BLOCK_RULES6="
+-A OUTPUT -d 2606:4700:4700::1111 -j DROP
+-A OUTPUT -d 2606:4700:4700::1001 -j DROP
+-A OUTPUT -d 2001:4860:4860::8888 -j DROP
+-A OUTPUT -d 2001:4860:4860::8844 -j DROP
+-A OUTPUT -d 2620:fe::fe -j DROP"
+
+# iptables only filters IPv4 - without a matching ip6tables ruleset,
+# "off" leaves every IPv6 destination reachable. Skipped only when the
+# kernel has no IPv6 at all (nothing to filter, and ip6tables-restore
+# would fail).
+_familyos_has_ipv6() {
+    [ -e /proc/net/if_inet6 ]
+}
+
 apply_net_state() {
     local state="$1"
-    local rules
+    local rules rules6 rc
 
     case "$state" in
         on)
@@ -40,6 +56,12 @@ apply_net_state() {
 :FORWARD ACCEPT [0:0]
 :OUTPUT ACCEPT [0:0]
 ${_FAMILYOS_DOH_BLOCK_RULES}
+COMMIT"
+            rules6="*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
+${_FAMILYOS_DOH_BLOCK_RULES6}
 COMMIT"
             ;;
         off)
@@ -53,6 +75,18 @@ COMMIT"
 -A OUTPUT -d 192.168.0.0/16 -j ACCEPT
 ${_FAMILYOS_DOH_BLOCK_RULES}
 COMMIT"
+            # LAN equivalents: link-local, unique-local (fc00::/7), and
+            # link-local multicast (neighbor discovery, mDNS).
+            rules6="*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:OUTPUT DROP [0:0]
+-A OUTPUT -o lo -j ACCEPT
+-A OUTPUT -d fe80::/10 -j ACCEPT
+-A OUTPUT -d fc00::/7 -j ACCEPT
+-A OUTPUT -d ff02::/16 -j ACCEPT
+${_FAMILYOS_DOH_BLOCK_RULES6}
+COMMIT"
             ;;
         *)
             echo "apply_net_state: unknown state '$state' (want on|off)" >&2
@@ -63,7 +97,16 @@ COMMIT"
     if is_dry_run; then
         echo "[DRY RUN] would apply via iptables-restore:"
         echo "$rules"
+        echo "[DRY RUN] would apply via ip6tables-restore:"
+        echo "$rules6"
     else
-        echo "$rules" | iptables-restore
+        # Both are always attempted: callers run under `set -e`, and a
+        # failure in one family must not leave the other unfiltered.
+        rc=0
+        echo "$rules" | iptables-restore || rc=1
+        if _familyos_has_ipv6; then
+            echo "$rules6" | ip6tables-restore || rc=1
+        fi
+        return "$rc"
     fi
 }

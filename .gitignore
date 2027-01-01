@@ -1,8 +1,65 @@
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# CI build log - downloaded locally for inspection, not meant to be tracked
-build.log
+# Logs, including the CI build log downloaded locally for inspection
+*.log
 
 # Local secrets - never commit actual credential values
-PARENT_PASSWORD.local.txt
+PARENT_PASSWORD*
+*.local.txt
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# Build output and VM images
+*.iso
+*.img
+*.qcow2
+*.squashfs
+*.cpio.gz
+*.deb
+/live-sdk-src/
+/dist/
+/familyos-amd64-iso*/
+/build-log*/
+iso-builder/live-build/*/.build/
+iso-builder/live-build/*/binary/
+iso-builder/live-build/*/cache/
+iso-builder/live-build/*/chroot/
+iso-builder/live-build/*/config/
+iso-builder/live-build/*/local/
+
+# AI assistant files
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+.mcp.json
+.cursor/
+.cursorrules
+.aider*
+.codex/
+.github/copilot-instructions.md
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*.bak
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -96,10 +96,14 @@ hash now exists on every build.
 
 - [ ] Before unlocking, all action buttons ("Internet: ON/OFF", "Home Network Only", "Wi-Fi Network",
       "Reboot", "Shutdown", "Add or Remove Videos and Music", "Set Up
-      Storage", "Set Volume Cap", "Show Browser on Main Screen: ON/OFF", sites list/Add/Remove, "Change
+      Storage", "Set Volume Cap", "Choose Apps on Main Screen", sites list/Add/Remove, "Change
       Password") are **disabled**.
 - [ ] **Wrong password** (e.g. `wrongpass`) -> "Failed" /
       "Authentication failed.", buttons stay disabled.
+- [ ] **Choose Apps on Main Screen:** untick two apps, Save, close the
+      panel -> they are gone and the others fill the screen with the
+      same colours as before. Unticking every app is refused. With
+      storage set up, the choice survives a restart.
 - [ ] **Correct password** (`FamilyOS` or your build secret) ->
       unlocked; buttons and the sites list become enabled; no "Failed"
       dialog.
@@ -156,8 +160,8 @@ hash now exists on every build.
 
 ## 6. Browser
 
-- [ ] Unlock the Parent Panel, click **"Show Browser on Main Screen:
-      ON"**, close the panel -> a **"Web Browser"** card appears on the
+- [ ] Unlock the Parent Panel, click **"Choose Apps on Main Screen"**,
+      tick **Web Browser**, Save, close the panel -> a **"Web Browser"** card appears on the
       main screen immediately in the same session (no reboot needed).
 - [ ] Open Web Browser: fullscreen kiosk, local tile homepage with the
       four default site tiles, visible **Done** button, no URL bar,
@@ -182,8 +186,8 @@ hash now exists on every build.
 - [ ] In the Parent Panel **"Allowed Websites"**, add a site (name +
       https URL) -> appears in the list. Open/reopen the browser ->
       new tile on the homepage and reachable. Remove it -> disappears.
-- [ ] Toggle **"Show Browser on Main Screen: OFF"**, close panel ->
-      Web Browser card disappears from the main screen.
+- [ ] Untick **Web Browser** in "Choose Apps on Main Screen", Save,
+      close panel -> Web Browser card disappears from the main screen.
 - [ ] A page's full-screen video fills the screen; `Escape` brings back
       the Home and Done buttons.
 - [ ] With storage set up, a site sign-in (e.g. Jellyfin) survives a

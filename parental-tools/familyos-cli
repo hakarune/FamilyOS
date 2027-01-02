@@ -152,6 +152,19 @@ run_remove_media() {
     run_with_password "$password" familyos-media remove "${names[@]}"
 }
 
+run_apps() {
+    local password picked i
+    password=$(ask_password) || return 0
+    load_list "$password" familyos-apps \
+        "(x for a in d for x in (a['name'], 'ON' if a['shown'] else 'OFF'))" || return 0
+    local items=() names=()
+    for ((i = 0; i < ${#FIELDS[@]}; i += 2)); do items+=("$i" "${FIELDS[i]}" "${FIELDS[i+1]}"); done
+    picked=$(whiptail --title "Apps on Main Screen" --notags --separate-output --checklist \
+        "Space shows or hides, Enter saves:" 20 60 12 -- "${items[@]}" 3>&1 1>&2 2>&3) || return 0
+    for i in $picked; do names+=("${FIELDS[i]}"); done
+    run_with_password "$password" familyos-apps show "${names[@]}"
+}
+
 run_storage() {
     local password picked i
     password=$(ask_password) || return 0
@@ -173,18 +186,19 @@ run_storage() {
 
 main_menu() {
     while true; do
-        choice=$(whiptail --title "FamilyOS Parent Controls" --menu "Choose an action:" 20 60 11 \
+        choice=$(whiptail --title "FamilyOS Parent Controls" --menu "Choose an action:" 20 60 12 \
             "1" "Internet: ON" \
             "2" "Home Network Only (no internet)" \
             "3" "Internet: OFF" \
             "4" "Wi-Fi Network" \
-            "5" "Add Videos and Music from USB" \
-            "6" "Remove Videos and Music" \
-            "7" "Set Up Storage" \
-            "8" "Set Volume Cap" \
-            "9" "Reboot" \
-            "10" "Shutdown" \
-            "11" "Exit" \
+            "5" "Choose Apps on Main Screen" \
+            "6" "Add Videos and Music from USB" \
+            "7" "Remove Videos and Music" \
+            "8" "Set Up Storage" \
+            "9" "Set Volume Cap" \
+            "10" "Reboot" \
+            "11" "Shutdown" \
+            "12" "Exit" \
             3>&1 1>&2 2>&3) || break
 
         case "$choice" in
@@ -192,13 +206,14 @@ main_menu() {
             2) run_network local ;;
             3) run_network off ;;
             4) run_wifi ;;
-            5) run_add_media ;;
-            6) run_remove_media ;;
-            7) run_storage ;;
-            8) run_volume ;;
-            9) run_privileged familyos-power reboot ;;
-            10) run_privileged familyos-power poweroff ;;
-            11) break ;;
+            5) run_apps ;;
+            6) run_add_media ;;
+            7) run_remove_media ;;
+            8) run_storage ;;
+            9) run_volume ;;
+            10) run_privileged familyos-power reboot ;;
+            11) run_privileged familyos-power poweroff ;;
+            12) break ;;
         esac
     done
 }

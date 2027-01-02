@@ -17,8 +17,8 @@ To make `/home/toddler/media` (see `familyos-media` in
 `parental-tools/`) AND `/var/lib/familyos` (the parent-curated
 Allowed Websites list + generated browser homepage - see
 `parental-tools/familyos-sites` and `launcher/browser_kiosk.py` - plus
-the "Show Browser on Main Screen" toggle's marker file, see
-`parental-tools/familyos-browser-toggle`, and the parent's changed
+the parent's choice of apps on the main screen, see
+`parental-tools/familyos-apps`, and the parent's changed
 password, see `parental-tools/lib/parent-password.sh`, and the volume
 cap, see `parental-tools/lib/volume.sh`) actually survive
 reboots,

@@ -12,16 +12,19 @@ Fullscreen kiosk launcher for the Toddler flavor, per
 - `ui/first_start.py` - asks for a new password and offers storage setup
   while the public default password is still in use.
 - `ui/wifi_dialog.py` - Wi-Fi setup, opened from the parent panel.
+- `ui/apps_dialog.py` - chooses which apps the main screen shows, opened
+  from the parent panel.
 - `ui/back_button.py` - the house button shown over running apps.
 - `ui/tool_runner.py` - runs the `familyos-*` scripts for the above.
-- `config/apps.json` - the static app catalog rendered as grid buttons.
+- `config/apps.json` - the app catalog. Each app is shown as a grid button
+  unless a parent hid it (`/var/lib/familyos/hidden-apps.json`).
   Doesn't include a Web Browser entry - see "Tech decisions" below.
 - `browser_kiosk.py` - standalone kiosk web browser. Not in
   `apps.json`: `ui/main_window.py`'s `_load_apps` appends a "Web
   Browser" card dynamically, only when
-  `/var/lib/familyos/browser-visible` exists (toggled via the Parent
-  Panel's "Show Browser on Main Screen" control, default OFF - see
-  `../parental-tools/familyos-browser-toggle`), then launches it the
+  `/var/lib/familyos/browser-visible` exists (set by the Parent
+  Panel's "Choose Apps on Main Screen", default hidden - see
+  `../parental-tools/familyos-apps`), then launches it the
   same `subprocess.Popen` way as every other grid app. See "Tech
   decisions" below for why this is a custom `QWebEngineView` rather
   than a full browser app.
@@ -86,8 +89,8 @@ for what that boot test surfaced.
   keeping it out of `config/apps.json` entirely and instead having
   `ui/main_window.py`'s `_load_apps` append a "Web Browser" card
   dynamically, gated on a marker file
-  (`/var/lib/familyos/browser-visible`) the Parent Panel's "Show
-  Browser on Main Screen: ON/OFF" pair toggles (unlock-gated like every
+  (`/var/lib/familyos/browser-visible`) the Parent Panel's "Choose
+  Apps on Main Screen" sets (unlock-gated like every
   other control there). An earlier round put a direct "Open Browser"
   launch button inside the Parent Panel instead of this toggle -
   corrected, since that made the browser reachable only from inside an

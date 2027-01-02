@@ -10,9 +10,10 @@ import signal
 import subprocess
 from pathlib import Path
 
-from PyQt5.QtCore import QSize, Qt, QTimer
+from PyQt5.QtCore import QFileSystemWatcher, QSize, Qt, QTimer
 from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import (
+    QApplication,
     QGridLayout,
     QMainWindow,
     QMessageBox,
@@ -44,16 +45,12 @@ PARENT_ANCHOR_ICON = INSTALL_ROOT / "graphics" / "icons" / "parent" / "settings.
 # installed image.
 BROWSER_SCRIPT = INSTALL_ROOT / "launcher" / "browser_kiosk.py"
 
-# Marker file whose mere presence controls whether the "Web Browser"
-# app card below is shown at all - same is_dry_run()-style idiom
-# lib/env-guard.sh already uses for /etc/familyos-release. Written by
-# parental-tools/familyos-browser-toggle (via the Parent Panel's "Show
-# Browser on Main Screen" toggle - see ui/parent_panel.py), read here
-# directly with no privilege needed, same as browser_kiosk.py already
-# reads /var/lib/familyos/allowed-sites.json directly. Absent by
-# default (nothing at build time creates it), so a fresh image never
-# shows this card until a parent explicitly turns it on.
-BROWSER_VISIBLE_FLAG = Path("/var/lib/familyos/browser-visible")
+# What the parent chose to show, written by parental-tools/familyos-apps
+# and readable without any privilege. Neither file exists on a fresh
+# image: every app shows except the web browser.
+STATE_DIR = Path("/var/lib/familyos")
+HIDDEN_APPS = STATE_DIR / "hidden-apps.json"
+BROWSER_VISIBLE_FLAG = STATE_DIR / "browser-visible"
 
 # Matches config/apps.json's Media Player entry and
 # parental-tools/familyos-remount-rw's own target - the one place a
@@ -93,6 +90,10 @@ class MainWindow(QMainWindow):
         self._grid = QGridLayout(central)
         self._rebuild_grid()
 
+        # For changes made in the text menu (familyos-cli).
+        self._state_watch = QFileSystemWatcher([str(STATE_DIR)], self)
+        self._state_watch.directoryChanged.connect(self._on_state_changed)
+
         self._app = None
         self._back_button = BackButton()
         self._back_button.pressed.connect(lambda: self._stop_app(signal.SIGTERM))
@@ -100,12 +101,15 @@ class MainWindow(QMainWindow):
         self._app_watch = QTimer(self)
         self._app_watch.timeout.connect(self._check_app)
 
+    def _on_state_changed(self) -> None:
+        # Not under the parent panel: the button that opened it is still
+        # in use. _open_parent_panel rebuilds once it closes.
+        if QApplication.activeModalWidget() is None:
+            self._rebuild_grid()
+
     def _rebuild_grid(self) -> None:
-        """(Re)populates the app grid from apps.json plus the
-        browser-visibility flag. Called once from __init__, and again
-        after the Parent Panel closes (see _open_parent_panel) so a
-        "Show Browser on Main Screen" toggle flip takes effect on this
-        same running session immediately, not only on next boot.
+        """(Re)populates the app grid. Called again whenever the parent's
+        choice of apps may have changed, so it applies without a restart.
         """
         while self._grid.count():
             item = self._grid.takeAt(0)
@@ -114,9 +118,10 @@ class MainWindow(QMainWindow):
                 widget.deleteLater()
 
         apps = self._load_apps()
+        columns = min(GRID_COLUMNS, len(apps)) or 1
 
         for index, app in enumerate(apps):
-            button = self._build_app_button(app, index)
+            button = self._build_app_button(app)
             # Qt.AlignVCenter only (not a full AlignCenter): the button's
             # own QSizePolicy.Expanding still fills the cell
             # horizontally (needed for the 800px-width responsiveness
@@ -129,9 +134,9 @@ class MainWindow(QMainWindow):
             # of its row with an ugly blank gap below it - centering
             # distributes that leftover space evenly above and below
             # instead.
-            self._grid.addWidget(button, index // GRID_COLUMNS, index % GRID_COLUMNS, Qt.AlignVCenter)
+            self._grid.addWidget(button, index // columns, index % columns, Qt.AlignVCenter)
 
-        app_rows = -(-len(apps) // GRID_COLUMNS)  # ceil div, no wasted blank row
+        app_rows = -(-len(apps) // columns)  # ceil div, no wasted blank row
         anchor_row = app_rows
         self._grid.addWidget(self._build_parent_anchor(), anchor_row, 0)
 
@@ -145,33 +150,39 @@ class MainWindow(QMainWindow):
         # off-screen at 800x480. The anchor's own row is deliberately
         # left unstretched so it stays low-profile instead of growing
         # as tall as an app button.
-        for row in range(app_rows):
-            self._grid.setRowStretch(row, 1)
-        for col in range(GRID_COLUMNS):
-            self._grid.setColumnStretch(col, 1)
+        # Rows and columns left over from a fuller grid go back to 0.
+        for row in range(self._grid.rowCount()):
+            self._grid.setRowStretch(row, 1 if row < app_rows else 0)
+        for col in range(self._grid.columnCount()):
+            self._grid.setColumnStretch(col, 1 if col < columns else 0)
 
     @staticmethod
     def _load_apps():
         apps = []
         if APPS_CONFIG.exists():
             apps = json.loads(APPS_CONFIG.read_text()).get("apps", [])
+        # Coloured before any are hidden, so the other apps keep the
+        # colours a child knows them by.
+        for index, app in enumerate(apps):
+            app["color"] = CARD_COLOR_NAMES[index % len(CARD_COLOR_NAMES)]
+        try:
+            hidden = json.loads(HIDDEN_APPS.read_text())
+        except (OSError, ValueError):
+            hidden = []
+        shown = [app for app in apps if app.get("label") not in hidden] if isinstance(hidden, list) else apps
         if BROWSER_VISIBLE_FLAG.exists():
-            # Appended, not written into apps.json: this card's presence
-            # is parent-controlled state, not static config - see
-            # BROWSER_VISIBLE_FLAG's own comment above. Launched exactly
-            # like any other app card (generic _launch() below splits
-            # "exec" and Popens it, no shell) - no special-casing needed
-            # the way Media Player's mpv invocation requires.
-            apps.append({
+            shown.append({
                 "label": "Web Browser",
                 "exec": f"python3 {BROWSER_SCRIPT}",
                 "icon": "graphics/icons/kids/browser.svg",
+                "color": CARD_COLOR_NAMES[len(apps) % len(CARD_COLOR_NAMES)],
             })
-        return apps
+        # Never an empty screen, even if the saved choice is damaged.
+        return shown or apps
 
-    def _build_app_button(self, app: dict, index: int) -> QPushButton:
+    def _build_app_button(self, app: dict) -> QPushButton:
         button = QPushButton(app.get("label", "App"))
-        button.setProperty("cardColor", CARD_COLOR_NAMES[index % len(CARD_COLOR_NAMES)])
+        button.setProperty("cardColor", app["color"])
         icon_path = app.get("icon")
         if icon_path:
             resolved = INSTALL_ROOT / icon_path
@@ -295,11 +306,4 @@ class MainWindow(QMainWindow):
 
     def _open_parent_panel(self) -> None:
         ParentPanel(self).exec_()
-        # Rebuilds after the panel closes (not while it's open - a
-        # modal .exec_() already blocks this thread until then) so a
-        # "Show Browser on Main Screen" toggle flip shows up on the
-        # toddler screen immediately, in the same running session,
-        # rather than only on next boot. Cheap enough to do
-        # unconditionally on every panel close rather than tracking
-        # whether the toggle specifically changed.
         self._rebuild_grid()

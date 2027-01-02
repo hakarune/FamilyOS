@@ -7,9 +7,9 @@ unlock" open question from the first boot-test round is resolved:
 `Flavor - Toddler.md`'s own three-app curation, which never included
 one) - instead, `launcher/ui/main_window.py`'s `_load_apps` appends one
 dynamically, only when `/var/lib/familyos/browser-visible` exists. That
-marker file is toggled by the Parent Panel's "Show Browser on Main
-Screen: ON/OFF" pair (`launcher/ui/parent_panel.py`, backed by
-`parental-tools/familyos-browser-toggle`) - disabled, like every other
+marker file is set by the Parent Panel's "Choose Apps on Main Screen"
+(`launcher/ui/apps_dialog.py`, backed by
+`parental-tools/familyos-apps`) - disabled, like every other
 control there, until a parent unlocks the panel. Default is OFF: a
 fresh image never shows the card until a parent explicitly turns it on.
 An earlier round got this backwards - the browser itself lived inside

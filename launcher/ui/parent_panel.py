@@ -29,6 +29,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
+from ui.apps_dialog import AppsDialog
 from ui.media_dialog import MediaDialog
 from ui.tool_runner import TOOLS_BIN_DIR, run_tool, set_up_storage
 from ui.wifi_dialog import WifiDialog
@@ -54,14 +55,6 @@ NETWORK_STATE = Path("/run/familyos-net-state")
 
 def _icon(name: str) -> QIcon:
     path = ICONS_DIR / name
-    return QIcon(str(path)) if path.exists() else QIcon()
-
-
-def _kid_icon(name: str) -> QIcon:
-    # graphics/icons/kids/ (not ICONS_DIR, which is .../parent/) -
-    # reused here since there's no parent-facing browser icon of its
-    # own, and this one already exists and fits.
-    path = INSTALL_ROOT / "graphics" / "icons" / "kids" / name
     return QIcon(str(path)) if path.exists() else QIcon()
 
 
@@ -135,11 +128,12 @@ class ParentPanel(QDialog):
         self._add_action_button(layout, "Reboot", "reboot.svg", "familyos-power", "reboot")
         self._add_action_button(layout, "Shutdown", "shutdown.svg", "familyos-power", "poweroff")
 
-        for text, slot in (
-            ("Add or Remove Videos and Music", self._open_media),
-            ("Set Up Storage (keeps settings and media)", self._set_up_storage),
+        for icon, text, slot in (
+            ("settings.svg", "Choose Apps on Main Screen", self._open_apps),
+            ("folder.svg", "Add or Remove Videos and Music", self._open_media),
+            ("folder.svg", "Set Up Storage (keeps settings and media)", self._set_up_storage),
         ):
-            button = QPushButton(_icon("folder.svg"), text)
+            button = QPushButton(_icon(icon), text)
             button.setEnabled(False)
             button.clicked.connect(slot)
             self._action_buttons.append(button)
@@ -159,34 +153,6 @@ class ParentPanel(QDialog):
         self._action_buttons.append(volume_button)
         volume_row.addWidget(volume_button)
         layout.addLayout(volume_row)
-
-        # Show Browser on Main Screen: a toggle pair, same ON/OFF-button
-        # style as Internet above - controls whether the toddler main
-        # screen (ui/main_window.py's _load_apps/_rebuild_grid) shows a
-        # "Web Browser" app card at all, alongside GCompris/Tux
-        # Paint/Media Player. NOT a direct launch button living in this
-        # panel - that was the earlier, incorrect design (the browser
-        # was only ever reachable by a parent already inside this
-        # dialog, never actually visible on the toddler's own screen
-        # even once "enabled"). Default is OFF (no flag file - see
-        # familyos-browser-toggle and familyos.blend's build-time
-        # seeding, which deliberately never creates it): a parent must
-        # explicitly turn this on before a toddler ever sees the
-        # button. Persisted via a marker file under /var/lib/familyos,
-        # the same persistence union point familyos-sites'
-        # allowed-sites.json already uses, so it survives a reboot with
-        # the persistence partition present. The curated allowlist
-        # governing what the browser can actually reach once opened
-        # (familyos-sites / allowed-sites.json, "Allowed Websites"
-        # below) is unrelated and untouched by this toggle.
-        self._add_action_button(
-            layout, "Show Browser on Main Screen: ON", "browser.svg",
-            "familyos-browser-toggle", "on", icon_fn=_kid_icon,
-        )
-        self._add_action_button(
-            layout, "Show Browser on Main Screen: OFF", "browser.svg",
-            "familyos-browser-toggle", "off", icon_fn=_kid_icon,
-        )
 
         layout.addWidget(QLabel("Allowed Websites (browser homepage tiles):"))
         self._sites_list = QListWidget()
@@ -276,8 +242,8 @@ class ParentPanel(QDialog):
         # focus is lost and a typed password goes nowhere.
         self._password_field.setFocus()
 
-    def _add_action_button(self, layout, label, icon_name, script, *args, icon_fn=_icon):
-        button = QPushButton(icon_fn(icon_name), label)
+    def _add_action_button(self, layout, label, icon_name, script, *args):
+        button = QPushButton(_icon(icon_name), label)
         button.setEnabled(False)
         button.clicked.connect(lambda: self._run(script, *args))
         self._action_buttons.append(button)
@@ -366,6 +332,11 @@ class ParentPanel(QDialog):
         code, out, _ = self.run_waiting("Loading...", "familyos-volume", "get")
         if code == 0 and out.strip().isdigit():
             self._volume_spin.setValue(int(out))
+
+    def _open_apps(self) -> None:
+        dialog = AppsDialog(self, self.run_waiting)
+        if dialog.load():
+            dialog.exec_()
 
     def _open_media(self) -> None:
         dialog = MediaDialog(self, self.run_waiting)

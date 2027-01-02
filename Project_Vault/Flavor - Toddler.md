@@ -47,8 +47,8 @@ its own, separate, larger app set - it hasn't been built yet. A Web
 Browser entry used to also be present in `apps.json` despite not being
 part of this list at all - resolved (removed from `apps.json` entirely;
 a "Web Browser" card is appended to the grid dynamically instead, only
-when a parent has turned it on via the Parent Panel's "Show Browser on
-Main Screen" toggle, default OFF) - see `Browser.md`.
+when a parent has turned it on via the Parent Panel's "Choose Apps on
+Main Screen", default hidden) - see `Browser.md`.
 
 **ChildsPlay was researched and rejected, not overlooked:** it would
 have been a strong match for "matching/memory game" requests (its

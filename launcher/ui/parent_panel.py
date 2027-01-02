@@ -12,7 +12,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from PyQt5.QtCore import QEventLoop, QProcess, Qt
+from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import (
     QDialog,
@@ -21,9 +21,7 @@ from PyQt5.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
-    QInputDialog,
     QMessageBox,
-    QProgressDialog,
     QPushButton,
     QScrollArea,
     QSpinBox,
@@ -32,6 +30,8 @@ from PyQt5.QtWidgets import (
 )
 
 from ui.media_dialog import MediaDialog
+from ui.tool_runner import TOOLS_BIN_DIR, run_tool, set_up_storage
+from ui.wifi_dialog import WifiDialog
 
 # Three levels up from ui/parent_panel.py is /opt/familyos/ in the
 # installed image (repo root in a dev checkout) - see main_window.py's
@@ -47,21 +47,9 @@ NOT_IMPLEMENTED_EXIT_CODE = 2
 # obviously-too-short password.
 MIN_PASSWORD_LENGTH = 8
 
-# NOT INSTALL_ROOT-relative: parental-tools/ is installed at
-# /usr/local/lib/familyos/parental-tools (see familyos.blend's
-# blend_postinst / the live-build auto/config equivalent), not under
-# /opt/familyos/ alongside launcher/ and graphics/ - a previous version
-# of this file assumed the same INSTALL_ROOT-relative layout as icons
-# and pointed at a path that never existed
-# ("/opt/familyos/parental-tools/..."), which is why every action here
-# used to fail with "No such file or directory". The scripts are also
-# invoked through sudo at this exact path -
-# overlays/etc/sudoers.d/familyos-parent's NOPASSWD rule is scoped to
-# /usr/local/bin/familyos-*, not the parental-tools/ source layout -
-# since toddler has no privilege to reboot/poweroff/change iptables
-# rules otherwise (a second, previously-undiscovered bug: nothing here
-# was invoking sudo at all).
-TOOLS_BIN_DIR = Path("/usr/local/bin")
+
+# Written by parental-tools/lib/net-rules.sh: on, local or off.
+NETWORK_STATE = Path("/run/familyos-net-state")
 
 
 def _icon(name: str) -> QIcon:
@@ -133,12 +121,17 @@ class ParentPanel(QDialog):
         # Every action button below starts disabled - _unlock() is the
         # only thing that enables them, and only once
         # familyos-verify-auth actually succeeds.
-        self._add_action_button(layout, "Internet: ON", "network-wireless.svg", "familyos-net-toggle", "on")
-        self._add_action_button(
-            layout, "Home Network Only (no internet)", "network-wireless.svg",
-            "familyos-net-toggle", "local",
-        )
-        self._add_action_button(layout, "Internet: OFF", "network-wireless.svg", "familyos-net-toggle", "off")
+        for text, slot in (
+            ("Internet: ON", lambda: self._set_network("on")),
+            ("Home Network Only (no internet)", lambda: self._set_network("local")),
+            ("Internet: OFF", lambda: self._set_network("off")),
+            ("Wi-Fi Network", self._open_wifi),
+        ):
+            button = QPushButton(_icon("network-wireless.svg"), text)
+            button.setEnabled(False)
+            button.clicked.connect(slot)
+            self._action_buttons.append(button)
+            layout.addWidget(button)
         self._add_action_button(layout, "Reboot", "reboot.svg", "familyos-power", "reboot")
         self._add_action_button(layout, "Shutdown", "shutdown.svg", "familyos-power", "poweroff")
 
@@ -317,34 +310,57 @@ class ParentPanel(QDialog):
             QMessageBox.warning(self, "Failed", result.stderr or "Authentication failed.")
         self._password_field.clear()
 
-    def run_waiting(self, message: str, script_name: str, *args: str):
-        """Runs a tool that may take minutes (copying, formatting) behind
-        a wait message. Returns (exit code, stdout, stderr).
-        """
-        process = QProcess(self)
-        process.start("sudo", [str(TOOLS_BIN_DIR / script_name), *args])
-        if not process.waitForStarted():
-            return 1, "", f"Could not run {script_name}."
-        process.write((self._authenticated_password + "\n").encode())
-        process.closeWriteChannel()
-
-        # No cancel button, and input is ignored meanwhile: stopping half
-        # way through a copy or format is never what a parent wants.
-        wait = QProgressDialog(message, "", 0, 0, self)
-        wait.setCancelButton(None)
-        wait.setWindowModality(Qt.ApplicationModal)
-        wait.show()
-        loop = QEventLoop()
-        process.finished.connect(loop.quit)
-        if process.state() != QProcess.NotRunning:
-            loop.exec_(QEventLoop.ExcludeUserInputEvents)
-        wait.close()
-        code = process.exitCode() if process.exitStatus() == QProcess.NormalExit else 1
-        return (
-            code,
-            bytes(process.readAllStandardOutput()).decode(errors="replace"),
-            bytes(process.readAllStandardError()).decode(errors="replace"),
+    def run_waiting(self, message: str, script_name: str, *args: str, extra: str = ""):
+        return run_tool(
+            self, self._authenticated_password, message, script_name, *args, extra=extra
         )
+
+    def _set_network(self, state: str) -> None:
+        code, out, err = self.run_waiting(
+            "Turning the network off..." if state == "off" else "Turning the network on...",
+            "familyos-net-toggle", state,
+        )
+        if code != 0:
+            QMessageBox.warning(self, "Failed", err.strip() or "Could not change the network.")
+            return
+        QMessageBox.information(self, "Done", out.strip() or "Done.")
+        if state != "off" and self._wifi_needed():
+            self._open_wifi()
+
+    def _wifi_needed(self) -> bool:
+        """Wi-Fi is this computer's only way online, and isn't set up."""
+        code, out, _ = self.run_waiting("Checking Wi-Fi...", "familyos-wifi", "status")
+        try:
+            data = json.loads(out) if code == 0 else {}
+        except ValueError:
+            return False
+        return bool(data.get("adapter")) and not (data.get("wired") or data.get("connected"))
+
+    def _open_wifi(self) -> None:
+        try:
+            state = NETWORK_STATE.read_text().strip()
+        except OSError:
+            state = "off"
+        if state not in ("on", "local"):
+            QMessageBox.information(
+                self, "Wi-Fi", "Press Internet: ON or Home Network Only first, then set up Wi-Fi."
+            )
+            return
+        code, out, _ = self.run_waiting("Checking Wi-Fi...", "familyos-wifi", "status")
+        try:
+            adapter = code == 0 and json.loads(out)["adapter"]
+        except (ValueError, KeyError):
+            adapter = False
+        if not adapter:
+            QMessageBox.information(
+                self, "Wi-Fi",
+                "No Wi-Fi adapter was found. This computer may not have one, or FamilyOS "
+                "may not support it. A network cable works without any setup.",
+            )
+            return
+        dialog = WifiDialog(self, self.run_waiting)
+        dialog.refresh()
+        dialog.exec_()
 
     def _show_saved_volume(self) -> None:
         code, out, _ = self.run_waiting("Loading...", "familyos-volume", "get")
@@ -357,46 +373,7 @@ class ParentPanel(QDialog):
         dialog.exec_()
 
     def _set_up_storage(self) -> None:
-        code, out, err = self.run_waiting("Checking drives...", "familyos-storage", "list")
-        try:
-            data = json.loads(out) if code == 0 else None
-        except ValueError:
-            data = None
-        if data is None:
-            QMessageBox.warning(self, "Failed", err.strip() or "Could not check the drives.")
-            return
-        if data["active"]:
-            QMessageBox.information(
-                self, "Storage", "Storage is already working. Settings and media are kept."
-            )
-            return
-        if data["created"]:
-            QMessageBox.information(self, "Storage", "Storage is set up. Restart now to start using it - changes made before restarting are not kept.")
-            return
-        if not data["offers"]:
-            QMessageBox.information(
-                self, "Storage",
-                "No free space was found. Use a FamilyOS USB stick that is larger than "
-                "2 GB, or plug in a completely blank drive.",
-            )
-            return
-        labels = [offer["text"] for offer in data["offers"]]
-        label, accepted = QInputDialog.getItem(
-            self, "Set Up Storage",
-            "Nothing is erased: only unused space is offered.\nKeep settings and media on:",
-            labels, 0, False,
-        )
-        if not accepted:
-            return
-        device = data["offers"][labels.index(label)]["device"]
-        code, out, err = self.run_waiting(
-            "Setting up storage. Please don't turn off or unplug...",
-            "familyos-storage", "setup", device,
-        )
-        if code == 0:
-            QMessageBox.information(self, "Done", out.strip())
-        else:
-            QMessageBox.warning(self, "Failed", err.strip() or "Could not set up storage.")
+        set_up_storage(self, self.run_waiting)
 
     def _run(self, script_name: str, *args: str) -> None:
         if self._authenticated_password is None:

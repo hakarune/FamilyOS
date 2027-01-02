@@ -3,5 +3,8 @@
 # interface and gives up on the interface if it fails. Also covers
 # interfaces that appear before the familyos-net-lock init script runs.
 [ "$IFACE" = lo ] && exit 0
+# Wi-Fi never starts by itself: only parental-tools/lib/wifi.py starts it,
+# after a parent turns the network on.
+[ -e "/sys/class/net/$IFACE/phy80211" ] && exit 1
 [ -e /run/familyos-net-locked ] && exit 0
 exec /etc/init.d/familyos-net-lock start

@@ -1,4 +1,4 @@
-name: Build FamilyOS ISO (amd64)
+name: Build FamilyOS ISO
 
 # The real Step 5 (Development Roadmap.md Phase 4) validation
 # mechanism - see iso-builder/live-sdk/README.md. This repo's own
@@ -23,7 +23,13 @@ on:
 
 jobs:
   build:
+    name: ${{ matrix.arch }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # one version failing shouldn't stop the other
+      matrix:
+        # i386 is for 32-bit computers, such as old netbooks.
+        arch: [amd64, i386]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -77,7 +83,7 @@ jobs:
           # this rebase exists to get away from. zsh is required to run
           # live-sdk itself.
           sudo apt-get update
-          sudo apt-get install -y zsh xorriso squashfs-tools
+          sudo apt-get install -y zsh xorriso squashfs-tools initramfs-tools-core
 
       - name: Clone Devuan's live-sdk + libdevuansdk (Devuan's real build tooling)
         run: |
@@ -112,7 +118,7 @@ jobs:
       - name: Build the FamilyOS ISO with live-sdk
         working-directory: live-sdk-src
         env:
-          ARCH: amd64
+          ARCH: ${{ matrix.arch }}
           # familyos.blend requires this explicitly rather than deriving it
           # from its own location - see iso-builder/live-sdk/README.md and
           # the blend file's own REPO_ROOT comment for why (it no longer
@@ -199,7 +205,8 @@ jobs:
           # produces: $R/tmp/${os}-${arch}-build/bootstrap, with $R
           # defaulting to $PWD at the point `sdk` was sourced
           # (live-sdk-src/, per the working-directory above).
-          CHROOT=live-sdk-src/tmp/devuan-amd64-build/bootstrap
+          BUILD=live-sdk-src/tmp/devuan-${{ matrix.arch }}-build
+          CHROOT=$BUILD/bootstrap
           fail=0
           check() {
             if [ -L "$1" ]; then
@@ -247,22 +254,41 @@ jobs:
           else
             echo "OK: sshd is not installed"
           fi
-          if grep -q 'live-config.noroot' live-sdk-src/tmp/devuan-amd64-build/binary/isolinux/isolinux.cfg; then
+          if grep -q 'live-config.noroot' $BUILD/binary/isolinux/isolinux.cfg; then
             echo "OK: live-config.noroot is on the kernel command line"
           else
             echo "FAIL: live-config.noroot missing - toddler would get full sudo" >&2
             fail=1
           fi
-          if grep -q 'live-config.noautologin' live-sdk-src/tmp/devuan-amd64-build/binary/isolinux/isolinux.cfg; then
+          if grep -q 'live-config.noautologin' $BUILD/binary/isolinux/isolinux.cfg; then
             echo "OK: live-config.noautologin is on the kernel command line"
           else
             echo "FAIL: live-config.noautologin missing - every text console would log in as toddler" >&2
             fail=1
           fi
-          if grep -q '^noescape 1' live-sdk-src/tmp/devuan-amd64-build/binary/isolinux/isolinux.cfg; then
+          if grep -q '^noescape 1' $BUILD/binary/isolinux/isolinux.cfg; then
             echo "OK: the startup prompt is locked"
           else
             echo "FAIL: noescape missing - anyone could edit the boot command line" >&2
+            fail=1
+          fi
+
+          # The splash needs its theme and the seat rules in the startup image.
+          # (Saved to a file first: grep -q would cut the listing short.)
+          lsinitramfs "$BUILD/binary/live/initrd.img" > initrd.txt
+          for f in themes/familyos/familyos.script rules.d/71-seat.rules; do
+            if grep -q "$f" initrd.txt; then
+              echo "OK: $f is in the startup image"
+            else
+              echo "FAIL: $f is missing from the startup image" >&2
+              fail=1
+            fi
+          done
+          check "$CHROOT/sbin/iw"
+          if ls "$CHROOT"/lib/firmware/iwlwifi-* >/dev/null 2>&1; then
+            echo "OK: Wi-Fi firmware is installed"
+          else
+            echo "FAIL: Wi-Fi firmware is missing" >&2
             fail=1
           fi
           exit $fail
@@ -271,7 +297,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: build-log
+          name: build-log-${{ matrix.arch }}
           path: build.log
           retention-days: 14
 
@@ -279,7 +305,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: familyos-amd64-iso
+          name: familyos-${{ matrix.arch }}-iso
           path: live-sdk-src/dist/*.iso
           if-no-files-found: warn
           retention-days: 14

@@ -5,10 +5,12 @@ non-scrolling grid of large buttons. No window chrome, no exit path -
 closing is only possible via the parent panel (see parent_panel.py).
 """
 import json
+import os
+import signal
 import subprocess
 from pathlib import Path
 
-from PyQt5.QtCore import QSize, Qt
+from PyQt5.QtCore import QSize, Qt, QTimer
 from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import (
     QGridLayout,
@@ -20,6 +22,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
+from ui.back_button import BackButton
 from ui.parent_panel import ParentPanel
 
 APPS_CONFIG = Path(__file__).resolve().parent.parent / "config" / "apps.json"
@@ -89,6 +92,13 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
         self._grid = QGridLayout(central)
         self._rebuild_grid()
+
+        self._app = None
+        self._back_button = BackButton()
+        self._back_button.pressed.connect(lambda: self._stop_app(signal.SIGTERM))
+        self._back_button.held.connect(lambda: self._stop_app(signal.SIGKILL))
+        self._app_watch = QTimer(self)
+        self._app_watch.timeout.connect(self._check_app)
 
     def _rebuild_grid(self) -> None:
         """(Re)populates the app grid from apps.json plus the
@@ -191,7 +201,8 @@ class MainWindow(QMainWindow):
             self._launch_media_player()
             return
         try:
-            subprocess.Popen(command.split())
+            # The browser has its own Home and Done buttons.
+            self._start_app(command.split(), back_button=str(BROWSER_SCRIPT) not in command)
         except OSError as exc:
             # Previously unhandled: a failed launch (missing binary,
             # bad exec entry) raised inside a Qt slot, which PyQt
@@ -203,6 +214,32 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(
                 self, "Couldn't open that", f"Could not run '{command}': {exc}"
             )
+
+    def _start_app(self, command: list, back_button: bool = True) -> None:
+        if self._app is not None:
+            return  # a second click while the first app is still opening
+        # Its own process group, so _stop_app reaches its helpers too.
+        self._app = subprocess.Popen(command, start_new_session=True)
+        self._app_watch.start(200)
+        if back_button:
+            self._back_button.start()
+
+    def _check_app(self) -> None:
+        if self._app is not None and self._app.poll() is not None:
+            self._app = None
+            self._app_watch.stop()
+            self._back_button.stop()
+
+    def _stop_app(self, how: int) -> None:
+        """SIGTERM is a polite request: Tux Paint answers it with its own
+        "Do you really want to quit?" and saves the drawing. SIGKILL (the
+        button held down) is for an app that has stopped responding.
+        """
+        if self._app is not None:
+            try:
+                os.killpg(self._app.pid, how)
+            except ProcessLookupError:
+                pass
 
     def _launch_media_player(self) -> None:
         # Enumerates real files ourselves and passes them as individual
@@ -236,7 +273,7 @@ class MainWindow(QMainWindow):
             # to 130%, past the parent's cap (parental-tools/lib/volume.sh).
             # --force-window: music otherwise plays with nothing on
             # screen and no way to stop it.
-            subprocess.Popen([
+            self._start_app([
                 "mpv", "--fullscreen", "--force-window=yes",
                 "--volume=100", "--volume-max=100",
                 "--", *[str(f) for f in media_files],

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Puts udev's seat rules in the startup image. Plymouth only uses a screen
+# that udev has tagged as belonging to a seat; without these rules it
+# ignores every screen for 8 seconds and the splash never shows.
+[ "$1" = prereqs ] && exit 0
+. /usr/share/initramfs-tools/hook-functions
+rules=lib/udev/rules.d/71-seat.rules
+if [ -e "/$rules" ]; then
+    mkdir -p "$DESTDIR/lib/udev/rules.d"
+    cp "/$rules" "$DESTDIR/$rules"
+fi

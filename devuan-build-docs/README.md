@@ -92,5 +92,5 @@ real build.log warning this project hit ("W: plymouth: The plugin
 label.so is missing") - plymouth-label is a hard Depends: of
 plymouth-themes on daedalus, so listing plymouth-themes alone (already
 done, in familyos.blend's blend_postinst) is sufficient - and flags the
-separate, deeper, still-open boot-time Plymouth failure a later real
-QEMU boot test found, so the two issues aren't conflated later.
+separate reasons the splash did not show, with their fixes, plus the
+occasional crash that is still open.

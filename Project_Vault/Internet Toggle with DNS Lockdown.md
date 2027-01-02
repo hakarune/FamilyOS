@@ -1,4 +1,10 @@
 
+> **Superseded.** This is the original design. What was built blocks the
+> home network too when OFF, adds "Home Network Only", covers IPv6, and
+> uses CleanBrowsing's Family filter for DNS. Turning the internet off
+> also disconnects Wi-Fi. See `parental-tools/lib/net-rules.sh` and
+> `parental-tools/lib/wifi.py`.
+
 # Net-Toggle Script Mechanics
 
 ## Objective
@@ -32,10 +38,8 @@ sudo iptables -A OUTPUT -j ACCEP
 ```
 
 DNS:
-193.110.81.1
-185.253.5.1
-208.67.222.123
-208.67.220.123
+185.228.168.168
+185.228.169.168
 
 Lock DNS:
 chattr +i /etc/resolv.conf

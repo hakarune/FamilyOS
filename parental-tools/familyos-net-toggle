@@ -22,6 +22,20 @@ action="${1:-}"
 case "$action" in
     on|local|off)
         apply_net_state "$action"
+        case "$action" in
+            on) echo "Internet is on." ;;
+            local) echo "Home Network Only is on. The internet stays blocked." ;;
+            off) echo "Internet is off." ;;
+        esac
+        # Wi-Fi follows the switch. Not being able to join a network
+        # doesn't undo it: a cable may be plugged in instead.
+        if ! is_dry_run; then
+            if [ "$action" = off ]; then
+                python3 "$DIR/lib/wifi.py" down
+            else
+                python3 "$DIR/lib/wifi.py" up 2>&1 || true
+            fi
+        fi
         ;;
     *)
         echo "Usage: $(basename "$0") {on|local|off}" >&2

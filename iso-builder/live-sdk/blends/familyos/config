@@ -54,14 +54,10 @@ vm_name="${image_name}_virtual"
 # package data against, and what the live-build profiles already used.
 mirror="http://deb.devuan.org/merged"
 
-# libdevuansdk's own default `section="main contrib non-free"` is left
-# unchanged (not narrowed to "main" the way the live-build profiles were) -
-# that narrowing there was reacting to a live-build-specific concern
-# (LB_MODE side effects landing in an already-passing CI stage, see
-# devuan-build-docs/confirmed-live-build-package.txt). No equivalent
-# concern exists here: libdevuansdk has no host-OS-driven mode switch, and
-# firmware-linux-free (in base_packages, see below) is DFSG-free and lives
-# in main anyway, so this default is being accepted as-is, not re-derived.
+# --- section: libdevuansdk's own default is "main contrib non-free".
+# Devuan 5 moved hardware firmware into its own section, and nearly every
+# laptop's Wi-Fi needs some (see the firmware-* packages below).
+section="main contrib non-free non-free-firmware"
 
 # --- Vendor-default package name corrections. Both live-sdk's own root
 # `config` and libdevuansdk's own root `config` (sourced before this file,
@@ -104,17 +100,9 @@ base_packages=(${base_packages:#openssh-server})
 #
 # - firmware-linux: live-sdk's own top-level `config` (sourced
 #   unconditionally by the `sdk` file for every build, not something this
-#   blend controls) lists this in extra_packages. It does not exist in
-#   daedalus's main, contrib, OR non-free component (checked all three
-#   directly against the real index - this isn't a matter of enabling a
-#   broader archive area). Debian 12/bookworm reorganized non-free
-#   firmware packaging around a new non-free-firmware archive component
-#   this project doesn't enable (predates daedalus; libdevuansdk hasn't
-#   been touched since 2021) - "firmware-linux" as a single umbrella
-#   metapackage doesn't survive that reorganization. Excluded outright:
-#   libdevuansdk's own base_packages already includes firmware-linux-free
-#   (DFSG-free, confirmed present in main) separately, so this isn't a net
-#   loss of firmware coverage, just removal of a broken duplicate.
+#   blend controls) lists this in extra_packages. It pulls in every
+#   firmware package Devuan has; the Wi-Fi ones this image needs are
+#   listed by name below instead.
 extra_packages=(${extra_packages:#firmware-linux})
 #
 # - cryptsetup: live-sdk's own top-level `config` lists this unconditionally
@@ -141,17 +129,11 @@ extra_packages=(${extra_packages:#cryptsetup})
 # hardware (single-core Atom netbooks needing PAE) per
 # Project_Vault/_Base Architecture Overview.md.
 #
-# For i386, live-sdk's own root `config` has already unconditionally added
-# "linux-image-686" to extra_packages by the time this file runs (its own
-# `case "$arch" in i386) extra_packages+=(linux-image-686) ;; ... esac`,
-# sourced before any blend loads) - not a nonexistent-package bug like
-# btrfs-tools/git-core/firmware-linux above (linux-image-686 is real), but
-# installing both kernel flavours side by side on the same i386 build
-# defeats the entire point of choosing 686-pae. Stripped here for the same
-# "fix in the blend, not the vendored file" reason as those three. Doesn't
-# change anything for the amd64-only build this CI currently runs (amd64's
-# vendor default and this blend's own choice are already the same
-# package), but matters the moment an i386 build is ever run.
+# live-sdk's own top-level `config` runs first, with arch fixed at "amd64",
+# so it has always added linux-image-amd64 by now - which doesn't exist on
+# i386 and stops that build. Both of its kernels are removed here, and the
+# right one is added below.
+extra_packages=(${extra_packages:#linux-image-amd64})
 extra_packages=(${extra_packages:#linux-image-686})
 case "$arch" in
 	amd64) extra_packages+=(linux-image-amd64) ;;
@@ -185,6 +167,20 @@ extra_packages+=(
 	isc-dhcp-client
 	papirus-icon-theme
 	live-config-sysvinit
+	# Wi-Fi: parental-tools/lib/wifi.py (wpasupplicant is already in
+	# libdevuansdk's base_packages). The firmware-* packages are not free
+	# software, but most adapters don't work without them; they only hold
+	# files for the adapter itself. Broadcom's oldest chips (b43) are left
+	# out: their firmware can't be redistributed.
+	iw
+	wireless-regdb
+	firmware-iwlwifi
+	firmware-atheros
+	firmware-realtek
+	firmware-brcm80211
+	firmware-misc-nonfree
+	firmware-ath9k-htc
+	firmware-zd1211
 	# sysvinit-core, explicitly: libdevuansdk's own core_packages (its root
 	# config) lists plain "sysvinit", not "sysvinit-core" - the former is
 	# not guaranteed to actually be the package that installs as PID 1 on

@@ -3,8 +3,10 @@
 import sys
 from pathlib import Path
 
+from PyQt5.QtCore import QTimer
 from PyQt5.QtWidgets import QApplication
 
+from ui.first_start import FirstStart, needs_first_start
 from ui.main_window import MainWindow
 
 STYLESHEET = Path(__file__).resolve().parent / "ui" / "style.qss"
@@ -28,6 +30,8 @@ def main() -> int:
         app.setStyleSheet(qss)
     window = MainWindow()
     window.showFullScreen()
+    if needs_first_start():
+        QTimer.singleShot(0, lambda: FirstStart(window).exec_())
     return app.exec_()
 
 

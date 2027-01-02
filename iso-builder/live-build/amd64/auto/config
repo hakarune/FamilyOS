@@ -94,9 +94,12 @@ cp -rL "$REPO_ROOT/graphics/splash" "${CHROOT:?}/usr/share/plymouth/themes/famil
 # both back to their previous values here keeps this change scoped to the
 # one default it's meant to fix (casper vs live-boot) instead of also
 # silently changing what apt installs in a stage that already passes.
+#
+# non-free-firmware is for the Wi-Fi firmware listed by name in
+# common/package-lists; the automatic firmware switches stay off.
 lb config noauto \
     --distribution daedalus \
-    --archive-areas main \
+    --archive-areas "main contrib non-free non-free-firmware" \
     --mode devuan \
     --apt-recommends true \
     --firmware-chroot false \

@@ -21,6 +21,18 @@ e2fsprogs
 isc-dhcp-client
 papirus-icon-theme
 
+# Wi-Fi - see iso-builder/live-sdk/blends/familyos/config.
+wpasupplicant
+iw
+wireless-regdb
+firmware-iwlwifi
+firmware-atheros
+firmware-realtek
+firmware-brcm80211
+firmware-misc-nonfree
+firmware-ath9k-htc
+firmware-zd1211
+
 # Keep live-config's init-system selection aligned with sysvinit rather
 # than trusting --initsystem alone - see Debian bug #772651.
 live-config-sysvinit

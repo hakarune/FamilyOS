@@ -47,6 +47,8 @@ from PyQt5.QtWebEngineCore import QWebEngineUrlRequestInterceptor
 from PyQt5.QtWebEngineWidgets import QWebEngineSettings, QWebEnginePage, QWebEngineView
 from PyQt5.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QPushButton, QShortcut, QVBoxLayout, QWidget
 
+from ui.back_button import BackButton
+
 # this file lives at /opt/familyos/launcher/browser_kiosk.py in the
 # installed image (repo root's launcher/ in a dev checkout) - graphics/
 # is a sibling of launcher/ in both cases, see ui/main_window.py's
@@ -230,9 +232,11 @@ class KioskWindow(QMainWindow):
         settings.setAttribute(QWebEngineSettings.FullScreenSupportEnabled, True)
         page.fullScreenRequested.connect(self._toggle_full_screen)
         # Always a way back to the Home and Done buttons.
-        QShortcut(QKeySequence(Qt.Key_Escape), self).activated.connect(
-            lambda: page.triggerAction(QWebEnginePage.ExitFullScreen)
-        )
+        def leave_full_screen():
+            page.triggerAction(QWebEnginePage.ExitFullScreen)
+        QShortcut(QKeySequence(Qt.Key_Escape), self).activated.connect(leave_full_screen)
+        self._back_button = BackButton()
+        self._back_button.pressed.connect(leave_full_screen)
         page.featurePermissionRequested.connect(self._deny_feature_request)
 
         self._top_bar = QWidget()
@@ -268,8 +272,10 @@ class KioskWindow(QMainWindow):
         layout = self.centralWidget().layout()
         if on:
             layout.setContentsMargins(0, 0, 0, 0)
+            self._back_button.start()
         else:
             layout.setContentsMargins(self._margins)
+            self._back_button.stop()
 
     def _deny_feature_request(self, origin, feature) -> None:
         # feature permission requests (geolocation/notifications/camera

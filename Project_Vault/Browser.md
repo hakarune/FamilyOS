@@ -94,7 +94,7 @@ Min will be launched directly into its native **Focus Mode**. This dynamically l
 ## Network & DNS Guardian Integration
 The browser's security relies heavily on the system's underlying networking layers configured by the parent:
 
-1. **The Content Filter:** System-wide fallback DNS routing is hardcoded in `/etc/resolv.conf` to safe-search networks (KidzSearch / CleanBrowsing / OpenDNS Family).
+1. **The Content Filter:** System-wide fallback DNS routing is hardcoded in `/etc/resolv.conf` to safe-search networks (CleanBrowsing Family).
 2. **The WAN Interrupter:** When the parent toggles Internet to "OFF" in the Parent Dashboard, a backend system script executes local networking cutoffs:
 ```
    bash
@@ -108,4 +108,4 @@ Falkon config overrides:
 [General]
 allowIncognito=false
 searchProvider=kidzsearch.com
-forceDNS=193.110.81.1
+forceDNS=185.228.168.168

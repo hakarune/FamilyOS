@@ -72,6 +72,7 @@ the actual auth decision live here.
 | `familyos-media` | implemented (dry-run guarded) | `list`/`add <device> <file>...`/`remove <file>...` - copies videos and music from a USB drive, mounted read-only for just that command, into `/home/toddler/media`. See `lib/media.py`. |
 | `familyos-storage` | implemented (dry-run guarded) | `list`/`setup <device>` - creates the `familyos-data` partition that keeps settings and media. Only uses free space on the boot stick or a completely blank drive. See `lib/storage.py`. |
 | `familyos-net-toggle` | implemented (dry-run guarded) | `on`/`local`/`off` - `local` reaches home devices (Jellyfin, Plex, printers) but not the internet, `off` reaches nothing. See `lib/net-rules.sh`. Only lasts the current boot - `familyos-net-lock` applies OFF before the network starts at every boot, and the network stays down if that fails (`overlays/etc/network/if-pre-up.d/familyos-net-lock`). |
+| `familyos-wifi` | implemented (dry-run guarded) | `status`/`scan`/`connect <name in hex> [hidden]`/`forget` - the Wi-Fi password is the second line of stdin. Refuses unless `familyos-net-toggle` is `on` or `local`, which also reconnects the saved network; `off` disconnects it. Saved in `/var/lib/familyos/wifi.conf` (root only). See `lib/wifi.py`. |
 | `familyos-remount-rw` | implemented (dry-run guarded) | Ownership-gated copy into `/home/toddler/media`, not a literal mount remount - see the script's own header comment for why. Needs the persistence partition described in `iso-builder/live-build/persistence-media/README.md` to survive reboot; degrades safely without it. The directory's `parent:toddler 750` ownership is reasserted every boot by `familyos-media-perms` (`overlays/etc/init.d/`), since live-boot's persistence union mount does not reliably preserve the build-time ownership - see that script's own header comment. |
 | `familyos-cli` | implemented | whiptail menu wrapping the scripts above |
 | `familyos-verify-auth` | implemented | no-op auth check for the launcher's "Unlock" step - see "Auth & privilege contract" above |
@@ -85,23 +86,6 @@ the actual auth decision live here.
 
 ## Known open items
 
-- `pamtester` is confirmed available and installed in the real CI-built
-  image (`devuan-build-docs/confirmed-package-sweep.txt`,
-  `build.log`). Still not independently confirmed: that the
-  `familyos-parent` PAM service config is complete and actually accepts
-  a correct `parent` password / rejects an incorrect one end-to-end -
-  the first real boot test didn't reach this check (blocked by the
-  sudo-invocation and path bugs above, now fixed) **and there was no way
-  to test it at all until this round**, since `parent` had no password
-  to type in the first place. Set `FAMILYOS_PARENT_PASSWORD` for the
-  next build (`devuan-build-docs/confirmed-parent-password-preseed.txt`)
-  and verify both the correct-password and wrong-password paths on the
-  next boot test.
-- `iptables-restore`'s full-table-replace behavior (no `--noflush`) in
-  `lib/net-rules.sh` is documented/well-understood, but the specific
-  rule set has not been applied against real hardware/network
-  interfaces - verify on first real build. The same applies to the
-  matching IPv6 ruleset loaded with `ip6tables-restore`.
 - The DoH mitigation in `browser_kiosk.py`
   (`QTWEBENGINE_CHROMIUM_FLAGS="--disable-features=DnsOverHttpsUpgrade"`)
   targets the correct Chromium base::Feature and is architecturally
@@ -122,13 +106,9 @@ the actual auth decision live here.
   been re-derived for `live-sdk` specifically, but the mechanism is
   boot-medium-side and tool-agnostic) - without it, both still work but
   only for the current boot session.
-- BRAVE+ (`watch.braveplus.com`, one of the four default seeded sites
-  in `familyos-sites` - see `docs/default-websites.md`) requires a paid
-  account login, and its actual video CDN domain(s) beyond the one
-  confirmed (`alpha.uscreencdn.com`) weren't fully enumerable without a
-  live, authenticated playback session. KidzTube's YouTube-embedded
-  videos may also carry a clickable "Watch on YouTube" escape link out
-  of the embedded player - not
-  confirmed either way. Both need a real login/playback test - see
-  `devuan-build-docs/confirmed-browser-homepage-domains.txt` for the
-  full research trail and exactly what to check.
+- Wi-Fi has only been tested with simulated adapters (`mac80211_hwsim`),
+  not real ones.
+- BRAVE+ (`watch.braveplus.com`) needs a paid account, so its login and
+  playback are untested. KidzTube's YouTube videos may carry a "Watch on
+  YouTube" link; the browser should block it, but that is untested too.
+  See `devuan-build-docs/confirmed-browser-homepage-domains.txt`.

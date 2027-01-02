@@ -1,0 +1,23 @@
+#!/bin/bash
+# Finds, joins and forgets Wi-Fi networks - see lib/wifi.py.
+#
+# Protocol: stdin line 1 = parent password, line 2 = Wi-Fi password (only
+# for `connect`). Both via stdin, never argv, so neither shows up in `ps`.
+set -euo pipefail
+DIR="$(dirname "$(readlink -f "$0")")"
+# shellcheck source=lib/require-parent-auth.sh
+source "$DIR/lib/require-parent-auth.sh"
+# shellcheck source=lib/env-guard.sh
+source "$DIR/lib/env-guard.sh"
+
+require_parent_auth
+
+case "${1:-}" in
+    status|scan|connect|forget)
+        run_or_dry_run python3 "$DIR/lib/wifi.py" "$@"
+        ;;
+    *)
+        echo "Usage: $(basename "$0") {status|scan|connect <hex name> [hidden]|forget}" >&2
+        exit 1
+        ;;
+esac

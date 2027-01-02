@@ -44,6 +44,47 @@ run_with_password() {
     esac
 }
 
+run_network() {
+    local password
+    password=$(ask_password) || return 0
+    whiptail --infobox "Changing the network..." 8 60 --title "FamilyOS"
+    run_with_password "$password" familyos-net-toggle "$1"
+}
+
+run_wifi() {
+    local password json picked key="" i output
+    password=$(ask_password) || return 0
+    whiptail --infobox "Looking for Wi-Fi networks..." 8 60 --title "FamilyOS"
+    if ! json=$(printf '%s' "$password" | sudo /usr/local/bin/familyos-wifi scan 2>&1); then
+        whiptail --msgbox "$json" 10 60 --title "Failed"
+        return 0
+    fi
+    mapfile -d '' FIELDS < <(printf '%s' "$json" | python3 -c "
+import json, sys
+for n in json.load(sys.stdin):
+    if n['security'] != 'unsupported':
+        label = ''.join(c if c.isprintable() else '?' for c in n['name'])
+        for field in (n['id'], n['security'], label):
+            sys.stdout.write(field + '\0')")
+    if [ "${#FIELDS[@]}" -eq 0 ]; then
+        whiptail --msgbox "No Wi-Fi networks were found." 10 60 --title "FamilyOS"
+        return 0
+    fi
+    local items=()
+    for ((i = 0; i < ${#FIELDS[@]}; i += 3)); do items+=("$i" "${FIELDS[i+2]}"); done
+    picked=$(whiptail --title "Wi-Fi" --notags --menu "Choose your network:" 20 74 12 \
+        -- "${items[@]}" 3>&1 1>&2 2>&3) || return 0
+    if [ "${FIELDS[picked+1]}" = password ]; then
+        key=$(whiptail --passwordbox "Wi-Fi password:" 10 60 --title "FamilyOS" 3>&1 1>&2 2>&3) || return 0
+    fi
+    whiptail --infobox "Connecting. This can take up to a minute..." 8 60 --title "FamilyOS"
+    if output=$(printf '%s\n%s\n' "$password" "$key" | sudo /usr/local/bin/familyos-wifi connect "${FIELDS[picked]}" 2>&1); then
+        whiptail --msgbox "$output" 10 60 --title "Done"
+    else
+        whiptail --msgbox "$output" 10 60 --title "Failed"
+    fi
+}
+
 run_volume() {
     local cap
     cap=$(whiptail --inputbox "Loudest volume allowed (0-100%):" 10 50 "65" --title "FamilyOS" 3>&1 1>&2 2>&3) || return 0
@@ -132,30 +173,32 @@ run_storage() {
 
 main_menu() {
     while true; do
-        choice=$(whiptail --title "FamilyOS Parent Controls" --menu "Choose an action:" 20 60 10 \
+        choice=$(whiptail --title "FamilyOS Parent Controls" --menu "Choose an action:" 20 60 11 \
             "1" "Internet: ON" \
             "2" "Home Network Only (no internet)" \
             "3" "Internet: OFF" \
-            "4" "Add Videos and Music from USB" \
-            "5" "Remove Videos and Music" \
-            "6" "Set Up Storage" \
-            "7" "Set Volume Cap" \
-            "8" "Reboot" \
-            "9" "Shutdown" \
-            "10" "Exit" \
+            "4" "Wi-Fi Network" \
+            "5" "Add Videos and Music from USB" \
+            "6" "Remove Videos and Music" \
+            "7" "Set Up Storage" \
+            "8" "Set Volume Cap" \
+            "9" "Reboot" \
+            "10" "Shutdown" \
+            "11" "Exit" \
             3>&1 1>&2 2>&3) || break
 
         case "$choice" in
-            1) run_privileged familyos-net-toggle on ;;
-            2) run_privileged familyos-net-toggle local ;;
-            3) run_privileged familyos-net-toggle off ;;
-            4) run_add_media ;;
-            5) run_remove_media ;;
-            6) run_storage ;;
-            7) run_volume ;;
-            8) run_privileged familyos-power reboot ;;
-            9) run_privileged familyos-power poweroff ;;
-            10) break ;;
+            1) run_network on ;;
+            2) run_network local ;;
+            3) run_network off ;;
+            4) run_wifi ;;
+            5) run_add_media ;;
+            6) run_remove_media ;;
+            7) run_storage ;;
+            8) run_volume ;;
+            9) run_privileged familyos-power reboot ;;
+            10) run_privileged familyos-power poweroff ;;
+            11) break ;;
         esac
     done
 }

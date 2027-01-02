@@ -1,14 +1,8 @@
-# FamilyOS boot-test checklist (CI-built `amd64` ISO)
+# FamilyOS boot-test checklist
 
 Manual verification checklist for a real boot of the CI-built ISO.
-This is the re-test pass after the first QEMU boot test's round of
-fixes (commits through `38e74bf`, 2026-08-25) - see `Readme.md`'s
-"What's next" and `Project_Vault/Development Roadmap.md` for the
-project-level status this hangs off.
-
-The first boot test found real bugs; this round fixed them but none of
-the fixes have been verified by an actual boot yet. Items marked
-**[first time testable]** could not be exercised on any earlier build.
+Items marked **[first time testable]** could not be exercised on the
+earliest builds.
 
 > The QEMU/emulator test harness itself is not tracked in this repo.
 > Steps below assume you can boot the ISO in a local QEMU (or QEMU in
@@ -20,18 +14,16 @@ the fixes have been verified by an actual boot yet. Items marked
 ## 0. Pre-flight
 
 - [ ] Get a fresh ISO from GitHub Actions: the `familyos-amd64-iso`
-      artifact from the latest build of `main` at `38e74bf` or newer
+      artifact (`familyos-i386-iso` for a 32-bit computer) from the
+      latest build of `main`
       (artifact retention is 14 days; if it has expired, trigger the
       workflow manually via **Actions -> Build ISO -> Run workflow** on
       `main`).
-- [ ] Confirm the artifact's filename includes the right codename -
-      `devuan_daedalus_5.0.0_amd64_familyos-live.iso` (not the old
-      `beowulf` filename).
 - [ ] Note which parent password starting value the build used: the
       CI default is the public **`FamilyOS`** unless the repository
       secret `FAMILYOS_PARENT_PASSWORD` was set. If you set a private
       secret, use that value below instead.
-- [ ] Optionally download the `build-log` artifact and confirm the
+- [ ] Optionally download the `build-log-amd64` artifact and confirm the
       account-creation step ran (`passwd: password changed.` lines).
 - [ ] Start from a **fresh VM, no persistence partition**. With no
       partition labeled `familyos-data`, changes to
@@ -50,14 +42,18 @@ the fixes have been verified by an actual boot yet. Items marked
       (`.xinitrc` waits for Openbox before opening the launcher). Check
       on a **cold** boot; restarting X never showed the problem.
 - [ ] Screen stays awake unattended for several minutes.
-- [ ] Plymouth: note whether the splash shows and record any console
-      errors. **Known open issue, not a regression:** `startpar:
-      service(s) returned failure: plymouth` and `unexpectedly
-      disconnected from boot status daemon` are the still-open deeper
-      plymouthd-on-sysvinit problem (`Readme.md` -> "What's next").
-      Capture the full boot log if you can (see Section 8 for TTY2).
+- [ ] The green splash with the FamilyOS logo shows while starting. Two
+      lines of Plymouth errors just before the launcher are a known
+      cosmetic issue (`Readme.md` -> "What's next").
 - [ ] `toddler` auto-logs in on TTY1 with no password prompt; X +
       Openbox + launcher come up.
+- [ ] **First start:** a "Welcome, parents!" screen asks for a new
+      password. Fewer than 8 characters, two different entries and
+      `FamilyOS` are refused. `Escape` does not close it.
+- [ ] After saving, it offers **Set Up Storage**, then a restart. After
+      that restart the new password works and the screen does not return.
+- [ ] On another fresh start, **Not Now** opens the launcher, and the
+      next start asks again.
 
 ---
 
@@ -85,11 +81,10 @@ the fixes have been verified by an actual boot yet. Items marked
 - [ ] **TuxTyping** opens fullscreen; its icon/label render correctly.
 - [ ] **Media Player** with an empty `/home/toddler/media` shows the
       "No media yet" message box (not silent nothing).
-- [ ] Escape in GCompris / Tux Paint shows the app's own quit
-      confirmation and returns to the launcher. (**Known open UX
-      issue, not a regression:** Escape is the only, undiscoverable
-      way back from third-party apps - logged in
-      `docs/future-ideas.md`.)
+- [ ] Each app shows a small green house button at the bottom right.
+      Clicking it closes the app and returns to the launcher; Tux Paint
+      asks first, so a drawing can be saved.
+- [ ] Holding the button for 5 seconds closes an app that has frozen.
 
 ---
 
@@ -99,7 +94,7 @@ the fixes have been verified by an actual boot yet. Items marked
 `read`/EOF/`set -e` auth bug are all fixed, and a real parent password
 hash now exists on every build.
 
-- [ ] Before unlocking, all action buttons ("Internet: ON/OFF", "Home Network Only",
+- [ ] Before unlocking, all action buttons ("Internet: ON/OFF", "Home Network Only", "Wi-Fi Network",
       "Reboot", "Shutdown", "Add or Remove Videos and Music", "Set Up
       Storage", "Set Volume Cap", "Show Browser on Main Screen: ON/OFF", sites list/Add/Remove, "Change
       Password") are **disabled**.
@@ -221,6 +216,20 @@ hash now exists on every build.
       Facebook or X embed on an allowed page stays empty.
 - [ ] `/home/toddler/media` exists as `parent:toddler` mode `750`
       after boot (`familyos-media-perms`).
+
+### Wi-Fi (on a computer with a Wi-Fi adapter and no network cable)
+
+- [ ] After starting, Wi-Fi is off and nothing mentions it.
+- [ ] **Wi-Fi Network** with the internet off -> says to turn on Internet
+      or Home Network Only first.
+- [ ] **Internet: ON** -> opens the Wi-Fi window with the networks
+      nearby. A wrong password gives a clear message; the right one
+      connects, and a website opens.
+- [ ] **Internet: OFF** disconnects Wi-Fi. Turning it on again
+      reconnects without asking.
+- [ ] With storage set up, the network is remembered after a restart, but
+      Wi-Fi stays off until a parent turns on the internet.
+- [ ] A hidden network works, and **Forget Saved Network** forgets it.
 
 ---
 

@@ -20,8 +20,8 @@ that gap and the current top-level project status.
 - [x] Script the Openbox `rc.xml` configuration overlay to strip all default windows management controls.
 
 *(Originally built on live-build; see the rebase note below. `i386` has a
-config profile in both tools but has never actually been built/tested -
-`amd64` is the only architecture a real build has been run for.)*
+config profile in both tools, and CI builds it with live-sdk alongside
+`amd64`.)*
 
 ## Phase 3: System Hardening
 - [x] Implement the `OverlayFS` immutable boot parameters in the live image.

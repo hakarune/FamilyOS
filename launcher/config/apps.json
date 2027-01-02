@@ -7,7 +7,7 @@
     },
     {
       "label": "Tux Paint",
-      "exec": "tuxpaint --fullscreen=native",
+      "exec": "tuxpaint --fullscreen=native --autosave",
       "icon": "graphics/icons/kids/tuxpaint.svg"
     },
     {

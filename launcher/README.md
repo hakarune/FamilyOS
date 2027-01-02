@@ -9,6 +9,11 @@ Fullscreen kiosk launcher for the Toddler flavor, per
 - `main.py` - entry point.
 - `ui/main_window.py` - fullscreen borderless app grid.
 - `ui/parent_panel.py` - password-gated parent dashboard modal.
+- `ui/first_start.py` - asks for a new password and offers storage setup
+  while the public default password is still in use.
+- `ui/wifi_dialog.py` - Wi-Fi setup, opened from the parent panel.
+- `ui/back_button.py` - the house button shown over running apps.
+- `ui/tool_runner.py` - runs the `familyos-*` scripts for the above.
 - `config/apps.json` - the static app catalog rendered as grid buttons.
   Doesn't include a Web Browser entry - see "Tech decisions" below.
 - `browser_kiosk.py` - standalone kiosk web browser. Not in
@@ -42,10 +47,8 @@ for what that boot test surfaced.
   `_Base Architecture Overview.md`'s i386/Atom target), which matters
   more here than being on the latest Qt major version. `python3-pyqt5`
   and `python3-pyqt5.qtwebengine` availability on daedalus's `amd64`
-  index is confirmed (`devuan-build-docs/confirmed-package-sweep.txt`,
-  and both installed successfully in the first real CI build); `i386`
-  availability is still unconfirmed, since no `i386` build has been run
-  yet (see `Readme.md`'s "Architecture support").
+  and `i386` indexes is confirmed
+  (`devuan-build-docs/confirmed-package-sweep.txt`).
 - **Auth is not implemented in this module.** The parent panel pipes
   the typed password via stdin to scripts in `/usr/local/bin/familyos-*`
   (invoked through `sudo`, not the `parental-tools/` source layout -
@@ -55,18 +58,14 @@ for what that boot test surfaced.
   start disabled and only enable once `familyos-verify-auth` succeeds)
   is a UI-side convenience gate on top of that, not a second
   independent security boundary.
-- **No visible way back to the toddler screen except a launched app's
-  own quit path (usually Escape) or the parent panel's Close button.**
-  A real QEMU boot test flagged Escape-to-quit as real but
-  undiscoverable for a toddler. This comes from each launched app's own
-  native behavior, not anything FamilyOS controls: `gcompris-qt` and
-  `tuxpaint` both show their own quit-confirmation on Escape by
-  default; `browser_kiosk.py` deliberately does NOT rely on this - it
-  has its own visible "Done" button instead (see `browser_kiosk.py`'s
-  `KioskWindow`). Adding an equivalent visible affordance for the two
-  third-party apps would mean wrapping/overlaying them, not just a
-  config change - logged as a future idea
-  (`docs/future-ideas.md`) rather than built speculatively here.
+- **The back button watches the mouse instead of being clicked.** TuxMath
+  and TuxTyping take over the mouse and draw over every other window, so
+  an ordinary button would vanish and never hear a click.
+  `ui/back_button.py` asks X for the pointer's position and button state a
+  few times a second, and keeps putting itself back on top. A click asks
+  the app to close (Tux Paint then offers to save); holding it for 5
+  seconds ends the app. The browser has its own "Done" button and only
+  shows the house during full-screen video.
 - **`browser_kiosk.py` is a custom embedded `QWebEngineView`, not Min
   or Falkon.** `Browser.md` names Min Browser, but Min is
   Electron-based and has shipped no i386 build since Electron dropped

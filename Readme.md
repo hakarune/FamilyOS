@@ -13,10 +13,10 @@ FamilyOS is designed to revive aging machines, strip out corporate telemetry and
 > a router or IoT device shipping a default credential printed in its
 > manual - a working starting point, not a real security boundary.
 >
-> **Change it the first time you actually use a built image**, before
-> handing the machine to a child: unlock the Parent Panel with
-> `FamilyOS`, then use its **"Change Parent Password"** section to set
-> a real one. This does not require a rebuild - see
+> **The first start asks for a new one**, then offers to set up storage
+> so it is kept. "Not Now" skips it, and the next start asks again. You
+> can also change it later in the Parent Panel, under "Change Parent
+> Password". Neither needs a rebuild - see
 > `parental-tools/familyos-set-password`.
 >
 > **The change only survives a restart if the boot medium has a
@@ -106,18 +106,31 @@ Full phase-by-phase detail and the live-build → live-sdk rebase rationale:
 
 ### Architecture support
 
-CI currently builds and validates **`amd64` only**. An `i386` blend
-configuration exists in `iso-builder/live-sdk/` (and the superseded
-`iso-builder/live-build/i386/`) as forward-prep for the project's
-Eee-PC-class legacy hardware target, but **it has never actually been
-built or run** - treat it as untested until a real `i386` CI run succeeds.
+CI builds two ISOs: **`amd64`** for ordinary 64-bit computers, and
+**`i386`** for 32-bit ones such as old netbooks. The `i386` kernel needs
+a processor with PAE, which nearly all 32-bit machines since the late
+1990s have (some early Pentium M laptops don't). Neither has been tested
+on real hardware yet, only in virtual machines.
+
+### Wi-Fi
+
+Wi-Fi is never set up or started on its own. When a parent turns on the
+internet (or Home Network Only) in the Parent Panel and the computer has
+no wired connection, it offers a list of networks; the choice is kept if
+storage is set up. Turning the internet off disconnects Wi-Fi too. WPA2,
+WPA3 and open networks work; WEP and company sign-in networks don't.
+
+Most Wi-Fi adapters need firmware that is not free software, so the image
+includes Devuan's `firmware-*` packages for Intel, Atheros, Realtek,
+Broadcom and other common adapters. Broadcom's oldest chips (`b43`) are
+not covered: their firmware can't be redistributed.
 
 ---
 
 ## Building & Contributing
 
 Real build validation happens via GitHub Actions
-(`.github/workflows/build-iso.yml`), which builds the `amd64` ISO on a
+(`.github/workflows/build-iso.yml`), which builds both ISOs on a
 real Ubuntu runner (this repo's own authoring environment cannot run
 either build tool locally - see `iso-builder/live-sdk/README.md`).
 
@@ -148,46 +161,16 @@ committed).
 With all four planned phases done and a real ISO building in CI, the
 remaining work is validation and polish rather than new infrastructure:
 
-- **Re-boot-test the ISO after this round's fixes.** Full step-by-step
-  checklist: `docs/boot-test-checklist.md`. The first real
-  QEMU boot test found and this round fixed: the parent-panel privilege
-  bugs (wrong script path, missing `sudo`, dry-run always on - see
-  `parental-tools/README.md`), the black-screen/DPMS issue, inconsistent
-  app fullscreen behavior, no branding/inconsistent button sizing, and
-  silent app-launch failures. Confirm all of these actually resolve on
-  a fresh build, and specifically confirm the parent panel's real PAM
-  auth (correct vs. incorrect password, and the "Change Parent
-  Password" flow replacing the `FamilyOS` default) - testable for the
-  first time now that both the sudo/path bugs are fixed AND the
-  `parent` account has a real default password on every build (see
-  "Default Parent Password" above).
-- **`i386` validation**, if the legacy-netbook target is still wanted -
-  the blend config exists but has never been run; see "Architecture
-  support" above.
-- **Plymouth's deeper boot-time failure is still open** - the first
-  boot test's "startpar: service(s) returned failure: plymouth" /
-  "unexpectedly disconnected from boot status daemon" point at
-  plymouthd likely never starting from the initramfs stage, most
-  plausibly because plymouth is installed as a late bolt-on rather than
-  during normal package staging - not confidently fixable without a
-  real boot-log capture. See the display/UX fix commit message and
-  `iso-builder/live-build/README.md`'s "Plymouth is best-effort, not
-  guaranteed" note.
-- **Resolved: the Web Browser is a normal toddler-grid app card,
-  hidden by default.** An earlier round put it inside the Parent Panel
-  as a direct-launch button instead of a visibility toggle - corrected
-  so the Parent Panel's "Show Browser on Main Screen" control (default
-  OFF) now governs whether the main screen shows a "Web Browser" card
-  like any other app, not whether the browser itself is reachable from
-  inside the panel. A parent-curated homepage still replaces the old
-  single hardcoded KidzSearch lockdown once the browser is opened. See
-  `Browser.md` and `devuan-build-docs/confirmed-browser-homepage-domains.txt`.
-- **Smoke-test the kiosk browser's DoH mitigation**, the persistence
-  partition workflow, and the new curated-homepage/BRAVE+/KidzTube
-  browser work against real hardware - all flagged as reasoning-only or
-  partially-confirmed, not yet build-tested, in
-  `parental-tools/README.md` and the domains doc above (BRAVE+ login/
-  playback, KidzTube's YouTube-embed branding link).
+- **Real hardware.** Everything so far has been tested in virtual
+  machines, Wi-Fi with simulated adapters. Checklist:
+  `docs/boot-test-checklist.md`.
+- **Splash handover.** The splash shows the logo, but in some starts
+  (about 1 in 5 in virtual machines) Plymouth crashes in its own code
+  just as the main screen takes over. Two lines of text ("unexpectedly
+  disconnected from boot status daemon", "failure: plymouth") show for a
+  moment; nothing else is affected.
+- **BRAVE+ and KidzTube** still need a test with a real login and real
+  videos - see `devuan-build-docs/confirmed-browser-homepage-domains.txt`.
 - **Ongoing content/asset polish** - `graphics/ASSET_INVENTORY.md` and
   `docs/Asset_Sourcing.md` track which icons are still Papirus fallbacks
   rather than sourced from the intended sugar-artwork set. Also: the
@@ -197,8 +180,7 @@ remaining work is validation and polish rather than new infrastructure:
   but worth a bundled sample/placeholder if a working demo out of the
   box matters.
 - **Future ideas logged, not built:** see `docs/future-ideas.md`
-  (parent-toggleable app list, multiple interface flavors, a visible
-  return-to-launcher affordance over third-party apps).
+  (parent-toggleable app list, multiple interface flavors).
 
 ---
 

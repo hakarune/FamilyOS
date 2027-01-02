@@ -113,18 +113,25 @@ not regressed since - confirmed via `git log`/direct read of the current
 file, not assumed from the commit message alone. No further package
 change is needed for the label.so warning specifically.
 
-## What's still open (a separate, deeper issue - NOT this one)
+## Why the splash did not show (separate from the above, now fixed)
 
-A later real QEMU boot test found different, deeper Plymouth symptoms at
-actual boot time - "startpar: service(s) returned failure: plymouth" and
-"error: unexpectedly disconnected from boot status daemon" - most likely
-caused by plymouthd never successfully starting from the initramfs stage
-(plymouth is installed as a late bolt-on in blend_postinst, after the
-boot files initramfs-tools/live-boot already assembled earlier in the
-build were captured, rather than during normal package staging). This is
-unrelated to the systemd/elogind dependency question or the label.so
-plugin (both resolved above) - see iso-builder/live-build/README.md's
-"Plymouth boot splash is best-effort, not guaranteed" note and the
-display/UX fix commit message for the full reasoning. Not confidently
-fixable without a real boot-log capture; do not conflate the two issues
-when revisiting this.
+Found by booting the image in QEMU with `plymouth.debug`:
+
+1. Plymouth does start from the initramfs, but it only uses a screen that
+   udev has tagged as belonging to a seat, and the initramfs did not
+   include udev's 71-seat.rules. It ignored the screen for 8 seconds,
+   then showed three plain dots.
+   overlays/etc/initramfs-tools/hooks/familyos-splash adds the rules.
+2. familyos-logo.png was missing its last 4 bytes (the IEND checksum).
+   Most viewers don't mind; Plymouth refused the picture.
+3. Image.Scale() in the theme script crashed plymouthd every time it was
+   tried, so the logo file is stored at the size it is shown.
+
+## What's still open
+
+"startpar: service(s) returned failure: plymouth" and "error:
+unexpectedly disconnected from boot status daemon" still appear in some
+boots: plymouthd crashes inside libply's event loop
+(ply_event_loop_stop_watching_fd, 22.02.122-3devuan1) as the boot hands
+over to X. Seen in about 3 of 14 VM boots, never in 36 tries on a running
+system. It costs a moment of text before the main screen; nothing else.

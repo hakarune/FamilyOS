@@ -153,6 +153,9 @@ COMMIT"
         if _familyos_has_ipv6; then
             echo "$rules6" | ip6tables-restore -w 10 || rc=1
         fi
+        # For lib/wifi.py and the Parent Panel. Anything but a clean
+        # success counts as off, which keeps Wi-Fi off.
+        if [ "$rc" = 0 ]; then echo "$state"; else echo off; fi > /run/familyos-net-state
         return "$rc"
     fi
 }

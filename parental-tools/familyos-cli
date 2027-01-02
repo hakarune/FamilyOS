@@ -184,9 +184,47 @@ run_storage() {
     run_with_password "$password" familyos-storage setup "${FIELDS[picked]}"
 }
 
+run_update() {
+    local password json state output errors rc
+    password=$(ask_password) || return 0
+    whiptail --infobox "Looking for updates..." 8 60 --title "FamilyOS"
+    if ! json=$(printf '%s' "$password" | sudo /usr/local/bin/familyos-update check 2>&1); then
+        whiptail --msgbox "$json" 12 60 --title "Update"
+        return 0
+    fi
+    mapfile -t FIELDS < <(printf '%s' "$json" | python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+print('ready' if d['ready'] else 'available' if d['available'] else 'current')
+print(d['latest']); print(d['size']); print(d['kept'])")
+    state="${FIELDS[0]}"
+    if [ "$state" = current ]; then
+        whiptail --msgbox "FamilyOS is up to date." 10 60 --title "Update"
+        return 0
+    fi
+    if [ "$state" = available ]; then
+        whiptail --yesno "FamilyOS ${FIELDS[1]} is available. It downloads ${FIELDS[2]}, which can take from ten minutes to over an hour. Keep the computer plugged in.
+
+${FIELDS[3]} Update now?" 16 64 --title "Update" || return 0
+        errors=$(mktemp)
+        rc=0
+        printf '%s\n' "$password" | sudo /usr/local/bin/familyos-update install 2>"$errors" \
+            | whiptail --gauge "Updating. Please don't unplug the USB stick..." 8 60 0 --title "FamilyOS" || rc=$?
+        output=$(<"$errors")
+        rm -f "$errors"
+        if [ "$rc" -ne 0 ]; then
+            whiptail --msgbox "${output:-The update did not finish.}" 14 64 --title "Update"
+            return 0
+        fi
+    fi
+    if whiptail --yesno "FamilyOS ${FIELDS[1]} is installed. Restart now to start using it?" 10 60 --title "Update"; then
+        run_with_password "$password" familyos-power reboot
+    fi
+}
+
 main_menu() {
     while true; do
-        choice=$(whiptail --title "FamilyOS Parent Controls" --menu "Choose an action:" 20 60 12 \
+        choice=$(whiptail --title "FamilyOS Parent Controls" --menu "Choose an action:" 21 60 13 \
             "1" "Internet: ON" \
             "2" "Home Network Only (no internet)" \
             "3" "Internet: OFF" \
@@ -196,9 +234,10 @@ main_menu() {
             "7" "Remove Videos and Music" \
             "8" "Set Up Storage" \
             "9" "Set Volume Cap" \
-            "10" "Reboot" \
-            "11" "Shutdown" \
-            "12" "Exit" \
+            "10" "Update FamilyOS" \
+            "11" "Reboot" \
+            "12" "Shutdown" \
+            "13" "Exit" \
             3>&1 1>&2 2>&3) || break
 
         case "$choice" in
@@ -211,9 +250,10 @@ main_menu() {
             7) run_remove_media ;;
             8) run_storage ;;
             9) run_volume ;;
-            10) run_privileged familyos-power reboot ;;
-            11) run_privileged familyos-power poweroff ;;
-            12) break ;;
+            10) run_update ;;
+            11) run_privileged familyos-power reboot ;;
+            12) run_privileged familyos-power poweroff ;;
+            13) break ;;
         esac
     done
 }

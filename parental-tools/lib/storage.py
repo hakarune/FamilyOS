@@ -16,11 +16,13 @@ import subprocess
 import sys
 import tempfile
 
-from blockdev import DATA_LABEL, boot_disk, data_partition, disks, human, run
+from blockdev import DATA_LABEL, SECTOR, SLOTS, boot_disk, data_partition, disks, human, run
 
-SECTOR = 512
 ALIGN = 2048  # 1 MiB
 MIN_BYTES = 256 * 1024 * 1024
+# A stick with at least this much left after the two system slots keeps
+# them free for updates. A smaller one (4 GB) has no room for both.
+MIN_BESIDE_SLOTS = 1024**3
 STATE_DIR = "/var/lib/familyos"
 MEDIA_DIR = "/home/toddler/media"
 # Must stay identical to iso-builder/live-build/persistence-media/persistence.conf
@@ -35,6 +37,8 @@ def free_tail(table, disk_bytes):
     if not parts or len(parts) >= 4:  # MBR holds four primary partitions
         return None
     end = max(p["start"] + p["size"] for p in parts)
+    if disk_bytes >= SLOTS["b"][1] * SECTOR + MIN_BESIDE_SLOTS:
+        end = max(end, SLOTS["b"][1])
     start = -(-end // ALIGN) * ALIGN
     # MBR addresses are 32-bit sector numbers.
     length = min(disk_bytes // SECTOR, 2**32 - 1) - start

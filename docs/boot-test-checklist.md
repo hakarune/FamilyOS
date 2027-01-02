@@ -96,7 +96,7 @@ hash now exists on every build.
 
 - [ ] Before unlocking, all action buttons ("Internet: ON/OFF", "Home Network Only", "Wi-Fi Network",
       "Reboot", "Shutdown", "Add or Remove Videos and Music", "Set Up
-      Storage", "Set Volume Cap", "Choose Apps on Main Screen", sites list/Add/Remove, "Change
+      Storage", "Set Volume Cap", "Update FamilyOS", "Choose Apps on Main Screen", sites list/Add/Remove, "Change
       Password") are **disabled**.
 - [ ] **Wrong password** (e.g. `wrongpass`) -> "Failed" /
       "Authentication failed.", buttons stay disabled.
@@ -234,6 +234,20 @@ hash now exists on every build.
 - [ ] With storage set up, the network is remembered after a restart, but
       Wi-Fi stays off until a parent turns on the internet.
 - [ ] A hidden network works, and **Forget Saved Network** forgets it.
+
+---
+
+### Updates (USB stick of 8 GB or more, internet on)
+
+- [ ] **Update FamilyOS** with the newest version installed -> says it is
+      up to date.
+- [ ] With an older release: it downloads, shows progress, and asks to
+      restart. Afterwards the new version runs, and the password,
+      settings and media are still there.
+- [ ] Cancel half way, and separately switch the computer off half way:
+      the old version still starts both times.
+- [ ] Press a key as the computer starts after an update -> **Previous
+      version** starts the old one.
 
 ---
 

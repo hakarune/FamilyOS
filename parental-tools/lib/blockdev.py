@@ -5,6 +5,13 @@ import subprocess
 
 DATA_LABEL = "familyos-data"
 LIVE_MEDIUM = "/run/live/medium"
+SECTOR = 512
+
+# Room for two systems at the start of the FamilyOS stick, as (first
+# sector, sector after the last), so an update never writes over the system
+# that is running - see update.py. The image itself lands in slot a. Sticks
+# already in use depend on these numbers: never change them.
+SLOTS = {"a": (64, 2 * 1024**3 // SECTOR), "b": (2 * 1024**3 // SECTOR, 4 * 1024**3 // SECTOR)}
 
 
 def run(*cmd, **kw):

@@ -1,0 +1,24 @@
+#!/bin/bash
+# Replaces FamilyOS itself with the newest release, keeping the family's
+# settings and media - see lib/update.py.
+#
+# Protocol: stdin line 1 = parent password. During `install`, a later
+# line "cancel" stops it.
+set -euo pipefail
+DIR="$(dirname "$(readlink -f "$0")")"
+# shellcheck source=lib/require-parent-auth.sh
+source "$DIR/lib/require-parent-auth.sh"
+# shellcheck source=lib/env-guard.sh
+source "$DIR/lib/env-guard.sh"
+
+require_parent_auth
+
+case "${1:-}" in
+    check|install)
+        run_or_dry_run python3 "$DIR/lib/update.py" "$1"
+        ;;
+    *)
+        echo "Usage: $(basename "$0") {check|install}" >&2
+        exit 1
+        ;;
+esac

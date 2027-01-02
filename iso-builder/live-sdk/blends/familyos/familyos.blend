@@ -207,7 +207,7 @@ update-rc.d familyos-volume-cap defaults
 
 # 0030-install-parental-tools equivalent.
 TOOLS_DIR=/usr/local/lib/familyos/parental-tools
-for script in familyos-cli familyos-net-toggle familyos-remount-rw familyos-power familyos-volume familyos-verify-auth familyos-sites familyos-set-password familyos-apps familyos-media familyos-storage familyos-wifi; do
+for script in familyos-cli familyos-net-toggle familyos-remount-rw familyos-power familyos-volume familyos-verify-auth familyos-sites familyos-set-password familyos-apps familyos-media familyos-storage familyos-wifi familyos-update; do
     ln -sfn "$TOOLS_DIR/$script" "/usr/local/bin/$script"
 done
 
@@ -279,6 +279,10 @@ else
 fi
 EOF
 	chroot-script -d familyos-finalize || { zerr; return 1; }
+
+	# Compared with the newest release by parental-tools/lib/update.py.
+	# 0 (not a release build) counts as older than every release.
+	echo "VERSION=${FAMILYOS_VERSION:-0}" | sudo tee -a "$strapdir/etc/familyos-release" >/dev/null
 
 	# Core's iso_setup_isolinux (libdevuansdk/zlibs/iso) already ran
 	# `sudo cp "$strapdir/boot/"initrd* binary/live/initrd.img` BEFORE

@@ -13,6 +13,10 @@ on:
   workflow_dispatch: {}
   push:
     branches: [main]
+    # A tag such as v1.0.0 also publishes the result as that release, which
+    # every installed FamilyOS then offers as an update. Say what changed in
+    # docs/release-notes.md first.
+    tags: ["v*"]
     paths:
       - "iso-builder/**"
       - "overlays/**"
@@ -20,6 +24,9 @@ on:
       - "launcher/**"
       - "graphics/**"
       - ".github/workflows/build-iso.yml"
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -135,6 +142,8 @@ jobs:
           # caught by an independent critique pass; see
           # devuan-build-docs/confirmed-live-sdk.txt.
           DEBUG: "1"
+          # "v1.2.0" -> "1.2.0"; 0 for anything that isn't a release.
+          FAMILYOS_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0' }}
           # Build-time preseed for the parent account's real login
           # password (see familyos.blend's blend_preinst and
           # devuan-build-docs/confirmed-parent-password-preseed.txt for
@@ -159,6 +168,8 @@ jobs:
           FAMILYOS_PARENT_PASSWORD: ${{ secrets.FAMILYOS_PARENT_PASSWORD || 'FamilyOS' }}
         run: |
           set -o pipefail
+          export FAMILYOS_VERSION="${FAMILYOS_VERSION#v}"
+          [[ "$FAMILYOS_VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "bad version tag" >&2; exit 1; }
           # NOT `load devuan familyos daedalus`: live-sdk's own `load()`
           # (in the `sdk` file) looks blend names up in a `blend_map`
           # array that's hardcoded INSIDE that function's body
@@ -291,7 +302,35 @@ jobs:
             echo "FAIL: Wi-Fi firmware is missing" >&2
             fail=1
           fi
+
+          # Everything parental-tools/lib/update.py needs.
+          check "$CHROOT/sbin/mkfs.fat"
+          check "$CHROOT/usr/bin/syslinux"
+          check "$CHROOT/usr/lib/syslinux/mbr/mbr.bin"
+          check "$CHROOT/usr/lib/syslinux/modules/bios/chain.c32"
+          check "$CHROOT/etc/ssl/certs/ca-certificates.crt"
+          if grep -q '^VERSION=[0-9]' "$CHROOT/etc/familyos-release"; then
+            echo "OK: $(grep '^VERSION=' "$CHROOT/etc/familyos-release")"
+          else
+            echo "FAIL: no version in /etc/familyos-release" >&2
+            fail=1
+          fi
           exit $fail
+
+      - name: Prepare the release files
+        run: |
+          sudo chmod -R a+rX live-sdk-src/tmp/devuan-${{ matrix.arch }}-build/binary
+          python3 iso-builder/scripts/release-files.py collect ${{ matrix.arch }} \
+            live-sdk-src/tmp/devuan-${{ matrix.arch }}-build live-sdk-src/dist/*.iso release
+
+      - name: Upload the release files
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.arch }}
+          path: release
+          if-no-files-found: error
+          retention-days: 2
 
       - name: Upload build log
         if: always()
@@ -309,3 +348,31 @@ jobs:
           path: live-sdk-src/dist/*.iso
           if-no-files-found: warn
           retention-days: 14
+
+  release:
+    name: Publish release
+    if: github.ref_type == 'tag'
+    needs: build # both versions, or nothing is published
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 iso-builder/scripts/release-files.py manifest "${TAG#v}" release
+          cat release/familyos-update.json
+          # A draft until every file is up: nobody can be offered half a release.
+          gh release create "$TAG" --verify-tag --draft --title "FamilyOS ${TAG#v}" \
+            --notes-file docs/release-notes.md release/*
+          gh release edit "$TAG" --draft=false --latest

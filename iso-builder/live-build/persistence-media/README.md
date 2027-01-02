@@ -24,7 +24,8 @@ cap, see `parental-tools/lib/volume.sh`) actually survive
 reboots,
 either use **Set Up Storage**, or by hand:
 
-1. Create a partition (or a loopback file, per live-boot's documented
+1. Create a partition - on the FamilyOS stick, starting at 4 GiB or
+   later, or **Update FamilyOS** has no room (or a loopback file, per live-boot's documented
    persistence mechanisms) labeled exactly `familyos-data` - this
    repo's `auto/config` passes `persistence-label=familyos-data` as a
    boot parameter specifically so ONLY a partition with this exact

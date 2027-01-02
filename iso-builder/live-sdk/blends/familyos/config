@@ -181,6 +181,11 @@ extra_packages+=(
 	firmware-misc-nonfree
 	firmware-ath9k-htc
 	firmware-zd1211
+	# Updates: parental-tools/lib/update.py (ca-certificates is already in
+	# libdevuansdk's packages).
+	dosfstools
+	syslinux
+	syslinux-common
 	# sysvinit-core, explicitly: libdevuansdk's own core_packages (its root
 	# config) lists plain "sysvinit", not "sysvinit-core" - the former is
 	# not guaranteed to actually be the package that installs as PID 1 on

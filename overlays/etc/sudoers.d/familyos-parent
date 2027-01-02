@@ -8,4 +8,4 @@
 # convention already used in Internet Toggle with DNS Lockdown.md), not
 # this repo's parental-tools/ source layout.
 
-toddler, parent ALL=(root) NOPASSWD: /usr/local/bin/familyos-net-toggle, /usr/local/bin/familyos-remount-rw, /usr/local/bin/familyos-power, /usr/local/bin/familyos-volume, /usr/local/bin/familyos-verify-auth, /usr/local/bin/familyos-sites, /usr/local/bin/familyos-set-password, /usr/local/bin/familyos-apps, /usr/local/bin/familyos-media, /usr/local/bin/familyos-storage, /usr/local/bin/familyos-wifi
+toddler, parent ALL=(root) NOPASSWD: /usr/local/bin/familyos-net-toggle, /usr/local/bin/familyos-remount-rw, /usr/local/bin/familyos-power, /usr/local/bin/familyos-volume, /usr/local/bin/familyos-verify-auth, /usr/local/bin/familyos-sites, /usr/local/bin/familyos-set-password, /usr/local/bin/familyos-apps, /usr/local/bin/familyos-media, /usr/local/bin/familyos-storage, /usr/local/bin/familyos-wifi, /usr/local/bin/familyos-update

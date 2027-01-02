@@ -125,6 +125,27 @@ includes Devuan's `firmware-*` packages for Intel, Atheros, Realtek,
 Broadcom and other common adapters. Broadcom's oldest chips (`b43`) are
 not covered: their firmware can't be redistributed.
 
+### Updates
+
+**Update FamilyOS** in the Parent Panel downloads the newest
+[release](https://github.com/hakarune/FamilyOS/releases) and replaces the
+whole system, apps included, when the computer restarts. The parent
+password, settings, videos and music are kept if storage is set up.
+
+It needs a USB stick of 8 GB or more, because the new version is written
+next to the running one and checked before it is used. Losing power half
+way leaves the old version working. If a new version doesn't work, press a
+key during the first three seconds of starting up and choose **Previous
+version**. See `parental-tools/lib/update.py`.
+
+A stick where storage was set up before this feature existed has no room
+for the second copy: write the newest image to it once.
+
+### Which computers can start it
+
+Only computers that can start in BIOS ("Legacy" or "CSM") mode. UEFI-only
+computers, which includes many newer laptops, can't start it yet.
+
 ---
 
 ## Building & Contributing
@@ -156,6 +177,15 @@ mechanism. A private override value, if you set one, is a good fit for
 `PARENT_PASSWORD.local.txt` at the repo root (gitignored, never
 committed).
 
+### Publishing a release
+
+1. Describe the changes in `docs/release-notes.md` and push to `main`.
+2. Push a tag with a higher version number, such as `v1.0.1`.
+
+CI builds both versions and publishes them only if both pass. Every
+installed FamilyOS offers the newest release as an update, so test the
+same commit's image first.
+
 ## What's next
 
 With all four planned phases done and a real ISO building in CI, the
@@ -164,6 +194,7 @@ remaining work is validation and polish rather than new infrastructure:
 - **Real hardware.** Everything so far has been tested in virtual
   machines, Wi-Fi with simulated adapters. Checklist:
   `docs/boot-test-checklist.md`.
+- **UEFI.** See "Which computers can start it" above.
 - **Splash handover.** The splash shows the logo, but in some starts
   (about 1 in 5 in virtual machines) Plymouth crashes in its own code
   just as the main screen takes over. Two lines of text ("unexpectedly
@@ -180,7 +211,7 @@ remaining work is validation and polish rather than new infrastructure:
   but worth a bundled sample/placeholder if a working demo out of the
   box matters.
 - **Future ideas logged, not built:** see `docs/future-ideas.md`
-  (parent-toggleable app list, multiple interface flavors).
+  (multiple interface flavors).
 
 ---
 

@@ -33,6 +33,12 @@ firmware-misc-nonfree
 firmware-ath9k-htc
 firmware-zd1211
 
+# Updates (parental-tools/lib/update.py)
+ca-certificates
+dosfstools
+syslinux
+syslinux-common
+
 # Keep live-config's init-system selection aligned with sysvinit rather
 # than trusting --initsystem alone - see Debian bug #772651.
 live-config-sysvinit

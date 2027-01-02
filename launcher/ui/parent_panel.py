@@ -32,6 +32,7 @@ from PyQt5.QtWidgets import (
 from ui.apps_dialog import AppsDialog
 from ui.media_dialog import MediaDialog
 from ui.tool_runner import TOOLS_BIN_DIR, run_tool, set_up_storage
+from ui.update import update_familyos
 from ui.wifi_dialog import WifiDialog
 
 # Three levels up from ui/parent_panel.py is /opt/familyos/ in the
@@ -132,6 +133,7 @@ class ParentPanel(QDialog):
             ("settings.svg", "Choose Apps on Main Screen", self._open_apps),
             ("folder.svg", "Add or Remove Videos and Music", self._open_media),
             ("folder.svg", "Set Up Storage (keeps settings and media)", self._set_up_storage),
+            ("reboot.svg", "Update FamilyOS", self._update),
         ):
             button = QPushButton(_icon(icon), text)
             button.setEnabled(False)
@@ -345,6 +347,10 @@ class ParentPanel(QDialog):
 
     def _set_up_storage(self) -> None:
         set_up_storage(self, self.run_waiting)
+
+    def _update(self) -> None:
+        if update_familyos(self, self._authenticated_password, self.run_waiting):
+            self._run("familyos-power", "reboot")
 
     def _run(self, script_name: str, *args: str) -> None:
         if self._authenticated_password is None:

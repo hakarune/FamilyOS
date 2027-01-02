@@ -14,6 +14,7 @@ Fullscreen kiosk launcher for the Toddler flavor, per
 - `ui/wifi_dialog.py` - Wi-Fi setup, opened from the parent panel.
 - `ui/apps_dialog.py` - chooses which apps the main screen shows, opened
   from the parent panel.
+- `ui/update.py` - looks for and installs a new FamilyOS version.
 - `ui/back_button.py` - the house button shown over running apps.
 - `ui/tool_runner.py` - runs the `familyos-*` scripts for the above.
 - `config/apps.json` - the app catalog. Each app is shown as a grid button

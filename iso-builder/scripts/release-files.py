@@ -33,8 +33,8 @@ def collect(arch, build, iso, out):
     options = re.search(r"^\s*append\s+initrd=\S+\s+(.+?)\s*$", config, re.M)[1]
 
     files = []
-    for path in sorted((build / "binary/live").iterdir()):
-        if path.name in ("vmlinuz", "initrd.img") or path.suffix == ".squashfs":
+    for path in [build / "efi.img", *sorted((build / "binary/live").iterdir())]:
+        if path.name in ("vmlinuz", "initrd.img", "efi.img") or path.suffix == ".squashfs":
             asset = f"familyos-{arch}-{path.name}"
             shutil.copy(path, out / asset)
             files.append({
@@ -42,7 +42,7 @@ def collect(arch, build, iso, out):
                 "size": path.stat().st_size, "sha256": sha256(path),
             })
     names = {f["name"] for f in files}
-    if not {"vmlinuz", "initrd.img", "filesystem.squashfs"} <= names:
+    if not {"vmlinuz", "initrd.img", "efi.img", "filesystem.squashfs"} <= names:
         sys.exit(f"missing files, found only {sorted(names)}")
     # Limits: SLOTS in parental-tools/lib/blockdev.py, and GitHub's 2 GiB a file.
     for size in (sum(f["size"] for f in files), Path(iso).stat().st_size):

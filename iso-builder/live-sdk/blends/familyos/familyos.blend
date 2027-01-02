@@ -162,6 +162,46 @@ blend_postinst() {
 	sudo mkdir -p "$strapdir/usr/share/plymouth/themes"
 	sudo cp -rL "$REPO_ROOT/graphics/splash" "$strapdir/usr/share/plymouth/themes/familyos" || { zerr; return 1; }
 
+	# The UEFI startup files. Same kernel options as isolinux.cfg, which
+	# stays the only place they are written. The menu is locked the same way
+	# too: with a superuser set and no password for it, nobody can edit the
+	# command line or open GRUB's own.
+	local options="$(sed -n 's/^[[:space:]]*append initrd=[^ ]* //p' "$blend_release_path/isolinux_overlay/isolinux.cfg")"
+	[[ -n "$options" ]] || { zerr; return 1; }
+	cat <<EOF | sudo tee "$strapdir/efi-grub.cfg" >/dev/null
+set superusers="nobody"
+set timeout=0
+menuentry "FamilyOS" --unrestricted {
+	search --no-floppy --set=root --label FAMILYOS
+	linux /live/vmlinuz $options
+	initrd /live/initrd.img
+}
+EOF
+	# Some computers treat the stick as a CD and read this menu, on the ISO
+	# itself, instead of the one above. It hands over to the UEFI partition
+	# in the partition table, because after an update that is the new
+	# system's - see parental-tools/lib/update.py. A DVD has none.
+	{
+		cat <<'EOF'
+set superusers="nobody"
+set menu=""
+regexp --set=1:disk '^([^,]+)' "$root"
+for n in 1 2 3 4; do
+	if [ -e "($disk,msdos$n)/EFI/BOOT/grubia32.efi" ]; then
+		set menu="($disk,msdos$n)/boot/grub/grub.cfg"
+	fi
+done
+if [ -n "$menu" ]; then
+	source "$menu"
+else
+EOF
+		sudo cat "$strapdir/efi-grub.cfg"
+		echo fi
+	} | sudo tee "$workdir/iso-grub.cfg" >/dev/null
+	sudo cp "$BLENDPATH/make-efi-image.sh" "$strapdir/familyos-efi-image" || { zerr; return 1; }
+	chroot-script -d familyos-efi-image || { zerr; return 1; }
+	sudo mv "$strapdir/efi.img" "$workdir/efi.img" || { zerr; return 1; }
+
 	# Everything below is the direct equivalent of
 	# iso-builder/live-build/common/hooks/live/{0010,0020,0030,0040}-*.hook.chroot,
 	# run as one chroot-script instead of four separate live-build hooks
@@ -317,4 +357,47 @@ iso_write_isolinux_cfg() {
 	notice "copying FamilyOS isolinux overlay"
 	sudo mkdir -p "$workdir"/binary/{live,isolinux}
 	sudo cp -rav "$blend_release_path"/isolinux_overlay/* "$workdir"/binary/isolinux/ || { zerr; return 1; }
+}
+
+# Override of the core iso_xorriso_build (libdevuansdk/zlibs/iso), which can
+# only make a BIOS image or one with a GPT, and a GPT would get in the way of
+# parental-tools/lib/{storage,update}.py. This one differs by:
+#   - efi.img as a second MBR partition after the ISO, for USB sticks, and
+#     the same bytes as a second boot entry, for DVDs;
+#   - the label FAMILYOS, by which efi.img's menu finds the ISO.
+iso_xorriso_build() {
+	fn iso_xorriso_build "(override)"
+	req=(workdir image_name)
+	ckreq || return 1
+
+	notice "Building iso..."
+	local isoname="${image_name}-live.iso"
+	mkdir -p "$R/dist"
+	pushd "$workdir"
+	sudo mkdir -p binary/boot/grub
+	sudo cp iso-grub.cfg binary/boot/grub/grub.cfg || { zerr; return 1; }
+	sudo xorriso -as mkisofs -r -J -joliet-long -l \
+		-V FAMILYOS \
+		-isohybrid-mbr "$R/extra/syslinux/isohdpfx.bin" \
+		-partition_offset 16 \
+		-A "${os} Live - ${arch}" \
+		-b isolinux/isolinux.bin \
+		-c isolinux/boot.cat \
+		-no-emul-boot \
+		-boot-load-size 4 \
+		-boot-info-table \
+		-append_partition 2 0xef efi.img \
+		-eltorito-alt-boot \
+		-e --interval:appended_partition_2:all:: \
+		-no-emul-boot \
+		-o "$R/dist/$isoname" \
+		binary || { zerr; return 1; }
+	popd
+
+	act "Calculating sha256 checksums"
+	pushd "$R/dist" || { zerr; return 1; }
+	sha256sum "$isoname" > "${isoname}.sha256"
+	popd
+
+	[[ "$DEBUG" = 1 ]] || sudo rm -rf "$workdir"
 }

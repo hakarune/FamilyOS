@@ -134,8 +134,8 @@ password, settings, videos and music are kept if storage is set up.
 
 It needs a USB stick of 8 GB or more, because the new version is written
 next to the running one and checked before it is used. Losing power half
-way leaves the old version working. If a new version doesn't work, press a
-key during the first three seconds of starting up and choose **Previous
+way leaves the old version working. If a new version doesn't work, tap
+**Esc** during the first few seconds of starting up and choose **Previous
 version**. See `parental-tools/lib/update.py`.
 
 A stick where storage was set up before this feature existed has no room
@@ -143,8 +143,13 @@ for the second copy: write the newest image to it once.
 
 ### Which computers can start it
 
-Only computers that can start in BIOS ("Legacy" or "CSM") mode. UEFI-only
-computers, which includes many newer laptops, can't start it yet.
+Both newer computers (UEFI, with Secure Boot on or off) and older ones
+(BIOS). The 64-bit image also starts 64-bit computers that have 32-bit
+UEFI, such as some small laptops from around 2014. Apple computers and
+computers with ARM processors are not supported.
+
+To start from the stick, open the computer's boot menu as it starts -
+often F12, F9, F2 or Esc - and choose the USB stick.
 
 ---
 
@@ -194,7 +199,6 @@ remaining work is validation and polish rather than new infrastructure:
 - **Real hardware.** Everything so far has been tested in virtual
   machines, Wi-Fi with simulated adapters. Checklist:
   `docs/boot-test-checklist.md`.
-- **UEFI.** See "Which computers can start it" above.
 - **Splash handover.** The splash shows the logo, but in some starts
   (about 1 in 5 in virtual machines) Plymouth crashes in its own code
   just as the main screen takes over. Two lines of text ("unexpectedly

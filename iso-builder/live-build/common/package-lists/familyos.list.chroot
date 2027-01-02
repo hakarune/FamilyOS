@@ -33,9 +33,14 @@ firmware-misc-nonfree
 firmware-ath9k-htc
 firmware-zd1211
 
+# Newer laptops (screen on AMD, sound on Intel)
+firmware-amd-graphics
+firmware-sof-signed
+
 # Updates (parental-tools/lib/update.py)
 ca-certificates
 dosfstools
+mtools
 syslinux
 syslinux-common
 

@@ -181,9 +181,14 @@ extra_packages+=(
 	firmware-misc-nonfree
 	firmware-ath9k-htc
 	firmware-zd1211
+	# Newer laptops: without these, many AMD ones show nothing once the
+	# kernel takes over the screen, and many Intel ones have no sound.
+	firmware-amd-graphics
+	firmware-sof-signed
 	# Updates: parental-tools/lib/update.py (ca-certificates is already in
 	# libdevuansdk's packages).
 	dosfstools
+	mtools
 	syslinux
 	syslinux-common
 	# sysvinit-core, explicitly: libdevuansdk's own core_packages (its root

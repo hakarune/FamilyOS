@@ -11,7 +11,9 @@ SECTOR = 512
 # sector, sector after the last), so an update never writes over the system
 # that is running - see update.py. The image itself lands in slot a. Sticks
 # already in use depend on these numbers: never change them.
+# The end of each slot is for its UEFI startup files.
 SLOTS = {"a": (64, 2 * 1024**3 // SECTOR), "b": (2 * 1024**3 // SECTOR, 4 * 1024**3 // SECTOR)}
+EFI_SECTORS = 64 * 1024**2 // SECTOR
 
 
 def run(*cmd, **kw):

@@ -237,6 +237,13 @@ hash now exists on every build.
 
 ---
 
+### Newer and older computers
+
+- [ ] The stick starts a newer computer (UEFI) with **Secure Boot on**, and
+      an older one (BIOS).
+- [ ] After an update, the same stick still starts both, and both run the
+      new version.
+
 ### Updates (USB stick of 8 GB or more, internet on)
 
 - [ ] **Update FamilyOS** with the newest version installed -> says it is
@@ -246,7 +253,7 @@ hash now exists on every build.
       settings and media are still there.
 - [ ] Cancel half way, and separately switch the computer off half way:
       the old version still starts both times.
-- [ ] Press a key as the computer starts after an update -> **Previous
+- [ ] Tap Esc as the computer starts after an update -> **Previous
       version** starts the old one.
 
 ---

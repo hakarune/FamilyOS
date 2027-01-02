@@ -90,7 +90,7 @@ jobs:
           # this rebase exists to get away from. zsh is required to run
           # live-sdk itself.
           sudo apt-get update
-          sudo apt-get install -y zsh xorriso squashfs-tools initramfs-tools-core
+          sudo apt-get install -y zsh xorriso squashfs-tools initramfs-tools-core mtools
 
       - name: Clone Devuan's live-sdk + libdevuansdk (Devuan's real build tooling)
         run: |
@@ -309,6 +309,33 @@ jobs:
           check "$CHROOT/usr/lib/syslinux/mbr/mbr.bin"
           check "$CHROOT/usr/lib/syslinux/modules/bios/chain.c32"
           check "$CHROOT/etc/ssl/certs/ca-certificates.crt"
+          check "$CHROOT/usr/bin/mtools"
+
+          # UEFI: the startup files, and the ISO carrying them.
+          for f in BOOTIA32.EFI grubia32.efi; do
+            if mdir -b -i "$BUILD/efi.img" ::/EFI/BOOT | grep -q "$f"; then
+              echo "OK: UEFI startup file $f"
+            else
+              echo "FAIL: $f is missing from efi.img" >&2
+              fail=1
+            fi
+          done
+          if [ "${{ matrix.arch }}" = amd64 ] && ! mdir -b -i "$BUILD/efi.img" ::/EFI/BOOT | grep -q BOOTX64.EFI; then
+            echo "FAIL: BOOTX64.EFI is missing from efi.img" >&2
+            fail=1
+          fi
+          if mtype -i "$BUILD/efi.img" ::/boot/grub/grub.cfg | grep -q live-config.noroot; then
+            echo "OK: the UEFI menu has the same kernel options"
+          else
+            echo "FAIL: the UEFI menu lacks the kernel options" >&2
+            fail=1
+          fi
+          if sfdisk -d live-sdk-src/dist/*.iso | grep -q 'type=ef'; then
+            echo "OK: the ISO has a UEFI partition"
+          else
+            echo "FAIL: the ISO has no UEFI partition" >&2
+            fail=1
+          fi
           if grep -q '^VERSION=[0-9]' "$CHROOT/etc/familyos-release"; then
             echo "OK: $(grep '^VERSION=' "$CHROOT/etc/familyos-release")"
           else

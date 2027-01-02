@@ -12,10 +12,18 @@ cancelling at any moment before that leaves the old system starting as it
 always did; the settings and media partition is never written to.
 
   slot a   the original image as written to the stick, until the second
-           update replaces it with a FAT partition like slot b's
-  slot b   FAT: the boot loader (syslinux) and system-b/
+           update replaces it with the same layout as slot b
+  slot b   a FAT partition with the BIOS boot loader (syslinux) and
+           system-b/, then room for that system's UEFI startup files
 
-A startup menu, shown when a key is pressed, can start the previous system.
+Older computers (BIOS) start the partition marked active. Newer ones (UEFI)
+start from the partition of type 0xEF. Both marks are in the partition
+table, so that same single write switches both. Some UEFI computers see the
+original image as a CD and start that instead; its menu then hands over to
+the 0xEF partition (familyos.blend), so the write still decides.
+
+A startup menu, shown when Esc is pressed (in BIOS mode, any key), can start
+the previous system.
 
 Downloads are trusted because they come over HTTPS from the project's own
 GitHub releases, the same place the first image came from.
@@ -36,7 +44,7 @@ import time
 import urllib.error
 import urllib.request
 
-from blockdev import LIVE_MEDIUM, SECTOR, SLOTS, human, run
+from blockdev import EFI_SECTORS, LIVE_MEDIUM, SECTOR, SLOTS, human, run
 
 RELEASES = "https://github.com/hakarune/FamilyOS/releases"
 MANIFEST = "familyos-update.json"  # made by iso-builder/scripts/release-files.py
@@ -48,6 +56,7 @@ READY = "/run/familyos-update-ready"  # the version waiting for a restart
 SYSLINUX = "/usr/lib/syslinux"
 TABLE = 446  # where the partition table starts in the first sector
 ENTRY = 16
+IMAGE, FAT, EFI = 0x17, 0x0C, 0xEF  # partition types
 TRIES = 12  # failed attempts in a row before giving up on a download
 
 cancelled = threading.Event()
@@ -119,7 +128,7 @@ def fetch_manifest():
         valid = (
             re.fullmatch(r"\d+(\.\d+)*", version)
             and re.fullmatch(r"[\w .,=/:-]+", options)
-            and {"vmlinuz", "initrd.img"} < set(names)
+            and {"vmlinuz", "initrd.img", "efi.img"} < set(names)
             and all(re.fullmatch(r"[\w-]+(\.[\w-]+)*", n) for n in names)
             and all(re.fullmatch(r"[\w-]+(\.[\w-]+)*", f["asset"]) for f in files)
             and all(re.fullmatch(r"[0-9a-f]{64}", f["sha256"]) for f in files)
@@ -191,6 +200,22 @@ def write_first_sector(disk, sector):
         os.fsync(f.fileno())
 
 
+def table_entry(active, kind, start, length):
+    return (
+        bytes([0x80 if active else 0]) + b"\xfe\xff\xff" + bytes([kind]) + b"\xfe\xff\xff"
+        + start.to_bytes(4, "little") + length.to_bytes(4, "little")
+    )
+
+
+def find_entry(sector, kind, slot=None):
+    """The index of the first entry of this type (within a slot), or None."""
+    low, high = SLOTS[slot] if slot else (0, 2**32)
+    return next(
+        (i for i in range(4) if entry(sector, i)[1] == kind and low <= entry(sector, i)[2] < high),
+        None,
+    )
+
+
 def partition_name(disk, index):
     return f"{disk}{'p' if disk[-1].isdigit() else ''}{index + 1}"
 
@@ -231,11 +256,11 @@ def slot_index(sector, slot):
     index = None
     for i in range(4):
         _, kind, first, length = entry(sector, i)
-        if kind == 0 or length == 0 or first >= high or first + length <= low:
+        if kind in (0, EFI) or length == 0 or first >= high or first + length <= low:
             continue
-        # Only ever replaces an older FamilyOS: 0x17 is the original image.
+        # Only ever replaces an older FamilyOS.
         old_system = first + length <= high and (
-            (kind == 0x17 and first == 64) or (kind == 0x0C and first == slot_start(slot))
+            (kind == IMAGE and first == 64) or (kind == FAT and first == slot_start(slot))
         )
         if not old_system or index is not None:
             raise UpdateError(
@@ -245,7 +270,7 @@ def slot_index(sector, slot):
             )
         index = i
     if index is None:
-        index = next((i for i in range(4) if entry(sector, i)[1] == 0), None)
+        index = find_entry(sector, 0)
         if index is None:
             raise UpdateError("The USB stick has no room for another partition.")
     return index
@@ -255,23 +280,47 @@ def slot_start(slot):
     return max(SLOTS[slot][0], 2048)
 
 
+def efi_start(slot):
+    return SLOTS[slot][1] - EFI_SECTORS
+
+
+def delete_partition(disk, index):
+    """Makes the kernel forget a partition. Just after start_running_system()
+    it can be busy for a moment, because udev looks at it again.
+    """
+    for attempt in range(10):
+        subprocess.run(["udevadm", "settle", "--timeout=10"], check=False)
+        try:
+            run("partx", "--delete", "--nr", str(index + 1), disk)
+            return
+        except subprocess.CalledProcessError:
+            if attempt == 9:
+                raise
+            time.sleep(0.5)
+
+
 def claim_slot(disk, slot):
     """Makes the slot one FAT partition. Returns its index in the table."""
-    start, high = slot_start(slot), SLOTS[slot][1]
+    start, end = slot_start(slot), efi_start(slot)
     sector = read_first_sector(disk)
     index = slot_index(sector, slot)
     node = partition_name(disk, index)
     if os.path.exists(node):
         if run("lsblk", "-no", "MOUNTPOINT", node).strip():
             raise UpdateError("The space for updates is in use. Restart, then try again.")
-        run("partx", "--delete", "--nr", str(index + 1), disk)
-    raw = (
-        sector[TABLE + index * ENTRY:][:1]  # startup flag: unchanged until switch_to()
-        + b"\xfe\xff\xff" + b"\x0c" + b"\xfe\xff\xff"
-        + start.to_bytes(4, "little") + (high - start).to_bytes(4, "little")
-    )
+        delete_partition(disk, index)
+    # Keeps its startup mark, which is off: see start_running_system().
+    raw = table_entry(entry(sector, index)[0], FAT, start, end - start)
     at = TABLE + index * ENTRY
     write_first_sector(disk, sector[:at] + raw + sector[at + ENTRY:])
+    if slot == "a":
+        # What makes the original image look like a CD is before the new
+        # partition, so nothing else would erase it.
+        with open(disk, "r+b") as f:
+            f.seek(SLOTS["a"][0] * SECTOR)
+            f.write(bytes((start - SLOTS["a"][0]) * SECTOR))
+            f.flush()
+            os.fsync(f.fileno())
     run("partx", "--add", "--nr", str(index + 1), disk)
     subprocess.run(["udevadm", "settle", "--timeout=10"], check=False)
     run("mkfs.fat", "-F", "32", "-h", str(start), "-n", f"FAMILYOS-{slot.upper()}", node)
@@ -285,29 +334,50 @@ def start_running_system(disk, running, slot):
     """
     sector = read_first_sector(disk)
     low, high = SLOTS[slot]
-    other = next((i for i in range(4) if entry(sector, i)[0] and low <= entry(sector, i)[2] < high), None)
-    if other is None:
+    if not any(
+        (active or kind == EFI) and low <= first < high
+        for active, kind, first, _ in (entry(sector, i) for i in range(4))
+    ):
         return
-    if entry(sector, running)[1] != 0x17:
-        switch_to(disk, running)
+    if entry(sector, running)[1] != IMAGE:
+        switch_to(disk, running, efi_entry(disk, efi_start("a" if slot == "b" else "b")))
         return
-    mnt = tempfile.mkdtemp(prefix="familyos-update.")
-    try:
-        run("mount", "-t", "vfat", "-o", "ro", partition_name(disk, other), mnt)
+    # The original image: its first sector was kept when it was replaced.
+    other = find_entry(sector, FAT, slot)
+    original = b""
+    if other is not None:
+        mnt = tempfile.mkdtemp(prefix="familyos-update.")
         try:
-            with open(f"{mnt}/syslinux/original.bin", "rb") as f:
-                code = f.read(440)
+            run("mount", "-t", "vfat", "-o", "ro", partition_name(disk, other), mnt)
+            try:
+                with open(f"{mnt}/syslinux/original.bin", "rb") as f:
+                    original = f.read()
+            finally:
+                run("umount", mnt)
         finally:
-            run("umount", mnt)
-    finally:
-        os.rmdir(mnt)
-    if len(code) != 440:
+            os.rmdir(mnt)
+    if len(original) != SECTOR:
         raise UpdateError("The USB stick's startup code is damaged. Write FamilyOS to it again.")
-    switch_to(disk, running, code)
+    efi = find_entry(original, EFI)
+    switch_to(
+        disk, running,
+        original[TABLE + efi * ENTRY:][:ENTRY] if efi is not None else None,
+        original[:440],
+    )
 
 
-def switch_to(disk, index, code=None):
-    """The one write that changes which system starts."""
+def efi_entry(disk, start):
+    """A table entry for the UEFI startup files at `start`, if there are any."""
+    found = subprocess.run(
+        ["mdir", "-i", f"{disk}@@{start * SECTOR}", "::/EFI/BOOT"], check=False, capture_output=True
+    ).returncode == 0
+    return table_entry(False, EFI, start, EFI_SECTORS) if found else None
+
+
+def switch_to(disk, index, efi, code=None):
+    """The one write that changes which system starts. `efi` is the table
+    entry for that system's UEFI startup files, or None.
+    """
     sector = bytearray(read_first_sector(disk))
     if code is None:
         with open(f"{SYSLINUX}/mbr/mbr.bin", "rb") as f:
@@ -317,7 +387,68 @@ def switch_to(disk, index, code=None):
     sector[:440] = code.ljust(440, b"\0")
     for i in range(4):
         sector[TABLE + i * ENTRY] = 0x80 if i == index else 0
+    at = find_entry(sector, EFI)
+    if at is None and efi:
+        at = find_entry(sector, 0)
+        if at is None and os.path.exists("/sys/firmware/efi"):
+            raise UpdateError("The USB stick has no room for another partition.")
+    if at is not None:
+        sector[TABLE + at * ENTRY:TABLE + (at + 1) * ENTRY] = efi or bytes(ENTRY)
     write_first_sector(disk, bytes(sector))
+
+
+def write_efi(disk, slot, image, menu):
+    """Puts the UEFI startup files, with this stick's own menu, at the end of
+    the slot. Nothing uses them until switch_to().
+    """
+    with tempfile.TemporaryDirectory(prefix="familyos-update.") as tmp:
+        shutil.copy(image, f"{tmp}/efi.img")
+        with open(f"{tmp}/grub.cfg", "w", encoding="ascii") as f:
+            f.write(menu)
+        run("mcopy", "-o", "-i", f"{tmp}/efi.img", f"{tmp}/grub.cfg", "::/boot/grub/grub.cfg")
+        with open(f"{tmp}/efi.img", "rb") as f:
+            data = f.read()
+    if len(data) > EFI_SECTORS * SECTOR:
+        raise UpdateError("This update is too big for the space on the USB stick.")
+    with open(disk, "r+b") as f:
+        f.seek(efi_start(slot) * SECTOR)
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+        # Forget the copy in memory, to read back what the stick really has.
+        os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+    with open(disk, "rb") as f:
+        f.seek(efi_start(slot) * SECTOR)
+        if f.read(len(data)) != data:
+            raise UpdateError("The USB stick did not keep what was written to it. It may be wearing out.")
+
+
+def grub_menu(slot, options, running_image):
+    """The UEFI counterpart of boot_menu()."""
+    with open("/proc/cmdline", encoding="ascii") as f:
+        running = " ".join(
+            word for word in f.read().split() if not word.startswith(("BOOT_IMAGE=", "initrd="))
+        )
+    other = "a" if slot == "b" else "b"
+    label, folder = ("FAMILYOS", "live") if running_image else (f"FAMILYOS-{other.upper()}", f"system-{other}")
+    return f"""\
+# Nobody may edit the startup command line - see familyos.blend.
+set superusers="nobody"
+set timeout_style=hidden
+set timeout=3
+
+menuentry "FamilyOS" --unrestricted {{
+	search --no-floppy --set=root --label FAMILYOS-{slot.upper()}
+	linux /system-{slot}/vmlinuz {options} live-media-path=system-{slot}
+	initrd /system-{slot}/initrd.img
+}}
+
+menuentry "Previous version (if the new one does not work)" --unrestricted {{
+	search --no-floppy --set=root --label {label}
+	linux /{folder}/vmlinuz {running}
+	initrd /{folder}/initrd.img
+}}
+"""
 
 
 def boot_menu(slot, options, previous):
@@ -354,9 +485,8 @@ def install():
     if as_numbers(version) <= as_numbers(current_version()):
         raise UpdateError("FamilyOS is already up to date.")
     disk, running, slot = find_slots()
-    low, high = SLOTS[slot]
     total = sum(f["size"] for f in files)
-    if total > (high - low) * SECTOR * 0.95:
+    if total > (efi_start(slot) - slot_start(slot)) * SECTOR * 0.95:
         raise UpdateError("This update is too big for the space on the USB stick.")
 
     # Downloading counts for 90 of the 100 percent, checking for the rest.
@@ -387,7 +517,8 @@ def install():
                 shutil.copy(f"{SYSLINUX}/modules/bios/{name}.c32", f"{mnt}/syslinux")
             # The original image's own startup code is replaced by
             # switch_to(), so starting it again needs a copy.
-            if entry(old_start, running)[1] == 0x17:
+            running_image = entry(old_start, running)[1] == IMAGE
+            if running_image:
                 with open(f"{mnt}/syslinux/original.bin", "wb") as f:
                     f.write(old_start)
                 previous = "boot file=/syslinux/original.bin"
@@ -421,12 +552,15 @@ def install():
                         "The update was damaged on its way to the USB stick, so it was not used. "
                         "Try again. If this keeps happening, the stick may be wearing out."
                     )
+            write_efi(
+                disk, slot, f"{system}/efi.img", grub_menu(slot, options, running_image)
+            )
         finally:
             run("umount", mnt)
     finally:
         os.rmdir(mnt)
 
-    switch_to(disk, index)
+    switch_to(disk, index, efi_entry(disk, efi_start(slot)))
     with open(READY, "w", encoding="utf-8") as f:
         f.write(version)
     print(100, flush=True)
